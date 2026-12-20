@@ -1,3 +1,4 @@
 target/
 forge.db*
 out/
+app/gen/

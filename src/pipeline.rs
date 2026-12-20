@@ -36,7 +36,7 @@ impl<'a> Runner<'a> {
     pub fn new(cfg: &'a Config, db: &'a Db, llm: &'a Ollama) -> Result<Self> {
         let lib = match Library::open(cfg) {
             Ok(l) => Some(l),
-            Err(e) => { eprintln!("note: {e:#}; running without the model library"); None }
+            Err(e) => { crate::say!("note: {e:#}; running without the model library"); None }
         };
         let helpers = if cfg.generation.use_helpers { lib.as_ref().and_then(|l| l.helpers()) } else { None };
         Ok(Runner { cfg, db, llm, lib, helpers })
@@ -91,7 +91,7 @@ impl<'a> Runner<'a> {
         // candidate versions get a little more temperature each, so they differ
         let temp = (req.candidate > 1).then(|| self.cfg.ollama.temperature + 0.15 * (req.candidate - 1) as f32);
         let r = self.llm.chat_at(msgs, format, temp)?;
-        println!("    {} replied in {:.0}s ({} tokens)", self.llm.model, r.seconds, r.eval_tokens);
+        crate::say!("    {} replied in {:.0}s ({} tokens)", self.llm.model, r.seconds, r.eval_tokens);
         self.db.log(req.id, &job.stage, job.attempts + 1, &self.llm.model, r.seconds, r.eval_tokens, true, "reply")?;
         Ok(r.content)
     }
@@ -195,7 +195,7 @@ impl<'a> Runner<'a> {
         if n > 1 {
             for i in 1..=n as i64 { self.db.add_candidate(&req, i)?; }
             self.db.add_job(req.id, "pick")?;
-            println!("    planned {name} ({kind}); making {n} versions");
+            crate::say!("    planned {name} ({kind}); making {n} versions");
         } else {
             self.db.add_job(req.id, "geos")?;
         }
@@ -210,7 +210,7 @@ impl<'a> Runner<'a> {
         let Some(code) = prompts::extract_code(&reply) else { return Ok(Outcome::Retry("No ```js code block in the reply.".into(), reply)) };
         let budget = self.cfg.budget(req.kind.as_deref().unwrap_or("creature"));
         let rep = checker::check(self.cfg, &self.expand(&code), &name, &[], budget, Mode::Geos)?;
-        println!("    geometry check: {}", if rep.ok { "passed" } else { "failed" });
+        crate::say!("    geometry check: {}", if rep.ok { "passed" } else { "failed" });
         if !rep.ok { return Ok(Outcome::Retry(rep.text(), code)); }
         self.db.set_request(req.id, "code", &code)?;
         self.db.add_job(req.id, "rig")?;
@@ -224,7 +224,7 @@ impl<'a> Runner<'a> {
         let reply = self.ask(req, job, &self.convo(self.system(req, false)?, prompt, job), None)?;
         let Some(code) = prompts::extract_code(&reply) else { return Ok(Outcome::Retry("No ```js code block in the reply.".into(), reply)) };
         let rep = self.full_check(req, &code)?;
-        println!("    full check: {}", if rep.ok { "passed" } else { "failed" });
+        crate::say!("    full check: {}", if rep.ok { "passed" } else { "failed" });
         if !rep.ok { return Ok(Outcome::Retry(rep.text(), code)); }
         self.db.set_request(req.id, "code", &code)?;
         self.save(req, &code, &rep)?;
@@ -254,7 +254,7 @@ impl<'a> Runner<'a> {
         let score = 100.0 * passed as f64 / prompts::REVIEW_CHECKS.len() as f64 - 2.0 * rep.warnings.len() as f64;
         self.db.set_request(req.id, "score", &score)?;
         std::fs::write(self.out_dir(req)?.join("review.json"), serde_json::to_string_pretty(&v)?)?;
-        println!("    review: {passed}/{} checks passed (score {score:.0}){}", prompts::REVIEW_CHECKS.len(),
+        crate::say!("    review: {passed}/{} checks passed (score {score:.0}){}", prompts::REVIEW_CHECKS.len(),
             if issues.is_empty() { String::new() } else { format!(", {} issue(s)", issues.len()) });
 
         if issues.is_empty() || req.review_round >= self.cfg.checker.review_rounds as i64 {
@@ -279,11 +279,11 @@ impl<'a> Runner<'a> {
                 self.db.add_job(req.id, "review")?;          // review the fixed version (and score it)
                 return Ok(Outcome::Done(reply));
             }
-            println!("    review fix {} failed the check", attempt + 1);
+            crate::say!("    review fix {} failed the check", attempt + 1);
             msgs.push(Msg::assistant(new_code));
             msgs.push(Msg::user(prompts::fix(&rep2.text())));
         }
-        println!("    keeping the last version that passed");
+        crate::say!("    keeping the last version that passed");
         self.db.log(req.id, "review", job.attempts + 1, &self.llm.model, 0.0, 0, false, &format!("review fixes failed the checker; unresolved: {}", issues.join("; ")))?;
         self.after_review(req)?;
         Ok(Outcome::Done(reply))
@@ -304,7 +304,7 @@ impl<'a> Runner<'a> {
         let summary: String = cands.iter().map(|c| format!("version {}: {}{}\n", c.candidate,
             match (c.status.as_str(), c.score) { ("done", Some(s)) => format!("review score {s:.0}"), ("done", None) => "finished".into(), (s, _) => s.to_string() },
             if c.id == best.id { "  <- kept" } else { "" })).collect();
-        println!("    kept version {} (score {:.0})", best.candidate, best.score.unwrap_or(0.0));
+        crate::say!("    kept version {} (score {:.0})", best.candidate, best.score.unwrap_or(0.0));
         for m in self.db.review_issues(best.id)? {
             self.db.log(req.id, "review", 1, &self.llm.model, 0.0, 0, false, &m)?;
         }
@@ -324,7 +324,7 @@ impl<'a> Runner<'a> {
         let reply = self.ask(req, job, &self.convo(self.system(req, false)?, prompts::revise(&notes, &base), job), None)?;
         let Some(code) = prompts::extract_code(&reply) else { return Ok(Outcome::Retry("No ```js code block in the reply.".into(), reply)) };
         let rep = self.full_check(req, &code)?;
-        println!("    full check: {}", if rep.ok { "passed" } else { "failed" });
+        crate::say!("    full check: {}", if rep.ok { "passed" } else { "failed" });
         if !rep.ok { return Ok(Outcome::Retry(rep.text(), code)); }
         let d = self.out_dir(req)?;
         let name = Self::name_of(req);
@@ -372,7 +372,7 @@ impl<'a> Runner<'a> {
             "git disabled; files are in the output folder".to_string()
         };
         self.db.set_request(req.id, "status", &"done")?;
-        println!("    {msg}");
+        crate::say!("    {msg}");
         Ok(Outcome::Done(msg))
     }
 }

@@ -173,10 +173,17 @@ impl Db {
         Ok(())
     }
 
-    /// Puts a flagged request back in the queue, giving its stuck step fresh attempts.
+    /// Puts a stuck request back in the queue, giving its stuck steps (and its versions' stuck steps) fresh attempts.
     pub fn retry(&self, id: i64) -> Result<bool> {
-        let n = self.conn.execute("UPDATE jobs SET status='pending', attempts=0 WHERE request_id=?1 AND status='flagged'", [id])?;
-        if n > 0 { self.set_request(id, "status", &"working")?; }
+        let n = self.conn.execute(
+            "UPDATE jobs SET status='pending', attempts=0 WHERE status='flagged' AND request_id IN (SELECT id FROM requests WHERE id=?1 OR parent_id=?1)", [id])?;
+        self.conn.execute("UPDATE requests SET status='working' WHERE status='flagged' AND parent_id=?1", [id])?;
+        // a request whose versions all got stuck needs its pick step again
+        let has_kids: bool = self.conn.prepare("SELECT 1 FROM requests WHERE parent_id=?1")?.exists([id])?;
+        let pick_pending: bool = self.conn.prepare("SELECT 1 FROM jobs WHERE request_id=?1 AND stage='pick' AND status='pending'")?.exists([id])?;
+        let revived = n > 0 || (has_kids && !pick_pending);
+        if has_kids && !pick_pending && n > 0 { self.add_job(id, "pick")?; }
+        if revived && n > 0 { self.set_request(id, "status", &"working")?; }
         Ok(n > 0)
     }
 
@@ -195,6 +202,24 @@ impl Db {
         let mut st = self.conn.prepare("SELECT message FROM log WHERE request_id=?1 AND stage='review' AND ok=0 ORDER BY id")?;
         let rows = st.query_map([id], |r| r.get(0))?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Every request with its current step (stage, step status, attempts), oldest first, candidates after their parent.
+    pub fn overview(&self) -> Result<Vec<(Request, Option<(String, String, i64)>)>> {
+        let ids: Vec<i64> = self.conn.prepare("SELECT id FROM requests ORDER BY COALESCE(parent_id, id), id")?
+            .query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        ids.into_iter().map(|id| {
+            let step = self.conn.query_row(
+                "SELECT stage, status, attempts FROM jobs WHERE request_id = ?1 AND status != 'done' ORDER BY id LIMIT 1",
+                [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
+            Ok((self.request(id)?, step))
+        }).collect()
+    }
+
+    /// Takes a request (and its candidate versions) out of the queue.
+    pub fn cancel(&self, id: i64) -> Result<()> {
+        self.conn.execute("UPDATE requests SET status='cancelled', updated_at=?2 WHERE (id=?1 OR parent_id=?1) AND status IN ('queued','working','flagged')", params![id, now()])?;
+        Ok(())
     }
 
     pub fn last_errors(&self, id: i64) -> Result<Vec<(String, String)>> {

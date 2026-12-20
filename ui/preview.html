@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>preview</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#eef0dc;font:13px system-ui,sans-serif}
+canvas{display:block;width:100%;height:100%;cursor:grab}
+#bar{position:absolute;left:8px;top:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#bar button,#bar select,#bar input{font:inherit;padding:4px 9px;border:1px solid #9aa07f;border-radius:6px;background:#fbfcf4;cursor:pointer}
+#bar button.on{background:#4a5e38;color:#fff;border-color:#4a5e38}
+#info{position:absolute;left:8px;bottom:8px;background:#fffd;padding:5px 9px;border-radius:6px;color:#333}
+#err{position:absolute;inset:40px 20px auto 20px;background:#fbe3df;color:#7a1f12;padding:10px;border-radius:6px;white-space:pre-wrap;display:none;font:12px monospace}
+</style></head>
+<body><canvas id="c"></canvas><div id="bar"></div><div id="info"></div><div id="err"></div>
+<script src="three.min.js"></script>
+<script>
+/* Same renderer, colour handling and material as the model kit and the game. */
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const col = hex => new THREE.Color(hex).convertSRGBToLinear();
+function mulberry(a){ a = a>>>0; return function(){ a = (a+0x6D2B79F5)>>>0; let t=a; t=Math.imul(t^(t>>>15), t|1); t^=t+Math.imul(t^(t>>>7), t|61); return ((t^(t>>>14))>>>0)/4294967296; }; }
+const chickMat = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.9, flatShading:true});
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a+(b-a)*t;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 600);
+const hemi = new THREE.HemisphereLight(col('#dcefff'), col('#7f9355'), 0.78); scene.add(hemi);
+const sun = new THREE.DirectionalLight(col('#ffe3b5'), 1.25); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04; scene.add(sun, sun.target);
+const LIGHTS = {day:{hemi:['#dcefff', '#7f9355', 0.78], sun:['#ffe3b5', 1.25], dir:[0.62, 0.62, 0.38], bg:'#eef0dc'},
+                dusk:{hemi:['#f2c9a8', '#5d6a44', 0.5], sun:['#ff9a5c', 0.95], dir:[-0.9, 0.18, 0.2], bg:'#e8c9a6'},
+                night:{hemi:['#5b6f9c', '#232a30', 0.3], sun:['#9fb4e0', 0.35], dir:[0.3, 0.7, -0.4], bg:'#1e2638'}};
+let lightName = 'day', span = 4;
+function setLight(n){ const L = LIGHTS[n]; lightName = n;
+  hemi.color.copy(col(L.hemi[0])); hemi.groundColor.copy(col(L.hemi[1])); hemi.intensity = L.hemi[2];
+  sun.color.copy(col(L.sun[0])); sun.intensity = L.sun[1]; scene.background = col(L.bg); scene.fog = new THREE.Fog(col(L.bg), span*15, span*45);
+  sun.position.set(...L.dir).normalize().multiplyScalar(span*5); }
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({color:col('#a8c46c'), roughness:1}));
+ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
+const grid = new THREE.GridHelper(40, 40, 0x6f8a45, 0x8aa458); grid.position.y = 0.003; grid.material.transparent = true; grid.material.opacity = 0.35; scene.add(grid);
+
+/* The game's villager, 1.8 m, for scale (from the model kit). */
+const villGeoV = {};
+function villagerGeos(v){
+  v = v || ''; if(villGeoV[v]) return villGeoV[v];
+  const S = a => a.map(col), SHIRT = S(v === 'lumberjack' ? ['#8f3b30', '#84352b', '#9a4236'] : ['#7a5a3c', '#70523a', '#846243']), TROU = S(['#7d7f82', '#737578', '#87898c']), SHOE = S(['#3d2c20', '#35261c']), SKIN = S(['#d9a57e', '#d09c76']), HAIR = S(['#4a3524', '#423020']), ROPE = S(['#b09a6c']);
+  const rr = mulberry(2207);
+  const M4 = (x, y, z, rx, ry, rz, sx, sy, sz) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0)), new THREE.Vector3(sx || 1, sy || 1, sz || 1));
+  const merge = parts => {
+    const pos = [], cl = [];
+    for(const [g0, m, set] of parts){ const g = g0.index ? g0.toNonIndexed() : g0; g.applyMatrix4(m); const P = g.attributes.position;
+      for(let i=0;i<P.count;i+=3){ const c = set[(rr()*set.length)|0]; for(let k=0;k<3;k++){ pos.push(P.getX(i+k), P.getY(i+k), P.getZ(i+k)); cl.push(c.r, c.g, c.b); } }
+      g.dispose(); if(g !== g0) g0.dispose(); }
+    const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+    out.computeVertexNormals(); out.userData.shared = true; return out;
+  };
+  const box = (a, b, c) => new THREE.BoxGeometry(a, b, c), ico = (r, d) => new THREE.IcosahedronGeometry(r, d), cyl = (a, b, h, n) => new THREE.CylinderGeometry(a, b, h, n);
+  const LEATH = S(['#6a4a30', '#5e4129']), WOODH = S(['#8a6a45', '#7d5f3d']), IRON = S(['#5a5e63', '#666a70', '#4f5357']);
+  return villGeoV[v] = {
+    // the lumberjack's felling axe: carried head-down in the right fist, the haft running on from the arm
+    axe: merge([[cyl(0.018, 0.022, 0.8, 6), M4(0, -0.9, 0), WOODH], [box(0.2, 0.12, 0.03), M4(0.085, -1.22, 0), IRON], [box(0.06, 0.15, 0.022), M4(0.2, -1.22, 0), IRON], [box(0.05, 0.09, 0.045), M4(-0.02, -1.22, 0), IRON]]),
+    // the miner's leather cap, and his pick: held in the right fist, the haft lying forward of the hand
+    cap: merge([[new THREE.SphereGeometry(0.135, 8, 5, 0, Math.PI*2, 0, Math.PI*0.5), M4(0, 0.755, -0.008, 0, 0, 0, 1, 0.9, 1.06), LEATH], [box(0.2, 0.025, 0.09), M4(0, 0.762, 0.14, 0.15), LEATH]]),
+    pick: merge([[cyl(0.02, 0.024, 0.86, 6), M4(0, -0.56, 0.3, Math.PI/2), WOODH], [box(0.05, 0.5, 0.055), M4(0, -0.56, 0.7), IRON], [box(0.035, 0.13, 0.04), M4(0, -0.27, 0.7, 0.25), IRON], [box(0.035, 0.13, 0.04), M4(0, -0.85, 0.7, -0.25), IRON]]),
+    // the upper body hangs from the hips (origin 0.92 m up), so he can bend to the plants; facing +z
+    torso: merge([[box(0.41, 0.58, 0.24), M4(0, 0.28, 0), SHIRT], [box(0.43, 0.2, 0.26), M4(0, -0.06, 0), SHIRT], [box(0.44, 0.035, 0.265), M4(0, 0.04, 0), ROPE], [box(0.05, 0.12, 0.03), M4(0.08, -0.03, 0.14), ROPE],
+                  [cyl(0.065, 0.075, 0.1, 6), M4(0, 0.6, 0), SKIN], [ico(0.115, 1), M4(0, 0.725, 0.005, 0, 0, 0, 0.92, 1.05, 1), SKIN],
+                  [new THREE.SphereGeometry(0.125, 8, 5, 0, Math.PI*2, 0, Math.PI*0.52), M4(0, 0.74, -0.012, 0, 0, 0, 1, 0.95, 1.05), HAIR], [box(0.2, 0.08, 0.1), M4(0, 0.7, -0.075), HAIR],      // short hair
+                  [box(0.17, 0.1, 0.07), M4(0, 0.655, 0.085), HAIR], [box(0.2, 0.09, 0.09), M4(0, 0.685, 0.045), HAIR], [box(0.11, 0.06, 0.06), M4(0, 0.6, 0.085), HAIR]]),                       // beard
+    arm: merge([[box(0.12, 0.44, 0.13), M4(0, -0.22, 0), SHIRT], [box(0.105, 0.1, 0.11), M4(0, -0.48, 0), SKIN], [box(0.09, 0.09, 0.1), M4(0, -0.56, 0), SKIN]]),                              // sleeve to the forearm
+    leg: merge([[box(0.155, 0.8, 0.175), M4(0, -0.4, 0), TROU], [box(0.165, 0.12, 0.3), M4(0, -0.86, 0.05), SHOE]])                                                                             // long trousers, low shoes
+  };
+}
+function buildVillagerRef(){
+  const geo = villagerGeos(''), g = new THREE.Group(), up = new THREE.Group();
+  const mk = (ge, x, y, z, p) => { const m = new THREE.Mesh(ge, chickMat); m.castShadow = true; m.position.set(x, y, z); p.add(m); return m; };
+  up.position.y = 0.92; mk(geo.torso, 0, 0, 0, up); mk(geo.arm, 0.27, 0.52, 0, up); mk(geo.arm, -0.27, 0.52, 0, up); g.add(up);
+  mk(geo.leg, 0.105, 0.92, 0, g); mk(geo.leg, -0.105, 0.92, 0, g); return g;
+}
+
+
+const ref = buildVillagerRef(); scene.add(ref);
+
+const $ = id => document.getElementById(id), bar = $('bar');
+let M = null, poseFn = null, buildFn = null, poses = [], pose = null, seed = 1, t = 0, yaw = 0.6, pitch = 0.32, dist = 6, target = new THREE.Vector3(0, 1, 0);
+function showError(msg){ const e = $('err'); e.textContent = msg; e.style.display = msg ? 'block' : 'none'; }
+window.addEventListener('error', ev => showError(String(ev.message || ev)));
+const look = n => { try { return (0, eval)(n); } catch(e){ return undefined; } };
+
+function build(){
+  if(M){ scene.remove(M.g); (M.extra || []).forEach(x => scene.remove(x)); }
+  try {
+    M = buildFn(seed); scene.add(M.g); (M.extra || []).forEach(x => scene.add(x));
+    M.g.traverse(o => { if(o.isMesh) o.castShadow = true; });
+    // frame it: model box, villager beside its left side
+    let t2 = 0; for(let i = 0; i < 60; i++){ poseFn(M, pose, t2, 1/30); t2 += 1/30; }
+    const box = new THREE.Box3(); [M.g, ...(M.extra || [])].forEach(r => box.expandByObject(r));
+    const size = box.getSize(new THREE.Vector3());
+    ref.position.set(box.max.x + 0.6, 0, (box.min.z + box.max.z)/2);
+    span = Math.max(size.x, size.y, size.z, 1.8);
+    target.copy(box.getCenter(new THREE.Vector3())); target.x = (target.x + ref.position.x) / 2; target.y = Math.max(target.y, 0.9);
+    dist = span * 2.2;
+    Object.assign(sun.shadow.camera, {left:-span*1.5, right:span*1.5, top:span*1.5, bottom:-span*1.5, near:0.5, far:span*14}); sun.shadow.camera.updateProjectionMatrix();
+    setLight(lightName); info(); showError('');
+  } catch(e){ showError('This model failed to build: ' + e.message); }
+}
+function info(){
+  let meshes = 0, tris = 0; const box = new THREE.Box3();
+  [M.g, ...(M.extra || [])].forEach(r => r.traverseVisible(o => { if(o.isMesh){ meshes++; const ge = o.geometry; tris += (ge.index ? ge.index.count : ge.attributes.position.count)/3; } }));
+  [M.g, ...(M.extra || [])].forEach(r => box.expandByObject(r)); const s = box.getSize(new THREE.Vector3());
+  $('info').textContent = `${meshes} meshes · ${Math.round(tris)} triangles · ${s.x.toFixed(2)} × ${s.y.toFixed(2)} × ${s.z.toFixed(2)} m · drag to turn, wheel to zoom`;
+}
+function ui(){
+  bar.innerHTML = '';
+  poses.forEach(p => { const b = document.createElement('button'); b.textContent = p; if(p === pose) b.className = 'on';
+    b.onclick = () => { pose = p; t = 0; ui(); }; bar.appendChild(b); });
+  const s = document.createElement('input'); s.type = 'number'; s.min = 1; s.value = seed; s.title = 'seed (variation)'; s.style.width = '64px';
+  s.onchange = () => { seed = +s.value || 1; build(); }; bar.appendChild(s);
+  const l = document.createElement('select'); ['day', 'dusk', 'night'].forEach(n => { const o = document.createElement('option'); o.textContent = n; o.selected = n === lightName; l.appendChild(o); });
+  l.onchange = () => setLight(l.value); bar.appendChild(l);
+  const v = document.createElement('button'); v.textContent = 'villager'; v.className = ref.visible ? 'on' : ''; v.onclick = () => { ref.visible = !ref.visible; ui(); }; bar.appendChild(v);
+}
+window.addEventListener('message', ev => {
+  const d = ev.data || {}; if(!d.code) return;
+  const sc = document.createElement('script'); sc.textContent = d.code + '\n//# sourceURL=model.js'; document.body.appendChild(sc);
+  const Name = d.prefix.charAt(0).toUpperCase() + d.prefix.slice(1);
+  buildFn = look('build' + Name); poseFn = look('pose' + Name);
+  if(typeof buildFn !== 'function' || typeof poseFn !== 'function'){ showError('Could not find build' + Name + ' / pose' + Name + ' in this file.'); return; }
+  poses = d.poses && d.poses.length ? d.poses : ['stand']; pose = poses[0]; ui(); build();
+});
+
+// orbit: drag to turn, wheel to zoom
+let drag = null;
+canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; });
+canvas.addEventListener('pointerup', () => { drag = null; canvas.style.cursor = 'grab'; });
+canvas.addEventListener('pointermove', e => { if(!drag) return; yaw -= (e.clientX - drag[0]) * 0.008; pitch = clamp(pitch + (e.clientY - drag[1]) * 0.006, -0.05, 1.45); drag = [e.clientX, e.clientY]; });
+canvas.addEventListener('wheel', e => { e.preventDefault(); dist = clamp(dist * (e.deltaY > 0 ? 1.1 : 0.9), 0.5, 400); }, {passive:false});
+
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if(canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio())){ renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
+  if(M && poseFn){ try { poseFn(M, pose, t, dt); } catch(e){ showError('pose "' + pose + '" failed: ' + e.message); } }
+  camera.position.set(target.x + Math.sin(yaw)*Math.cos(pitch)*dist, target.y + Math.sin(pitch)*dist, target.z + Math.cos(yaw)*Math.cos(pitch)*dist);
+  camera.lookAt(target); sun.target.position.copy(target);
+  renderer.render(scene, camera); requestAnimationFrame(frame);
+}
+setLight('day'); requestAnimationFrame(frame);
+parent.postMessage({previewReady:true}, '*');
+</script></body></html>

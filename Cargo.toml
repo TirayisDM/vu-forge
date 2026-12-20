@@ -1,8 +1,19 @@
+[workspace]
+members = [".", "app"]
+
 [package]
 name = "vu-forge"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Overnight model generator for Villagers Unite: plans, writes and checks three.js models with a local LLM via Ollama."
+
+[lib]
+name = "vu_forge"
+path = "src/lib.rs"
+
+[[bin]]
+name = "vu-forge"
+path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"

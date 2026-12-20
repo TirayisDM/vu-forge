@@ -48,7 +48,7 @@ impl Ollama {
         let model = if has(&cfg.ollama.model) {
             cfg.ollama.model.clone()
         } else if has(&cfg.ollama.fallback_model) {
-            eprintln!("note: {} is not installed, using fallback {}", cfg.ollama.model, cfg.ollama.fallback_model);
+            crate::say!("note: {} is not installed, using fallback {}", cfg.ollama.model, cfg.ollama.fallback_model);
             cfg.ollama.fallback_model.clone()
         } else {
             bail!(

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>VU Forge</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<nav id="nav">
+  <div class="brand">VU Forge</div>
+  <button data-page="queue" class="on">Queue</button>
+  <button data-page="library">Library</button>
+  <button data-page="settings">Settings</button>
+  <div class="grow"></div>
+  <div id="runbox">
+    <div id="runstate" class="idle">Idle</div>
+    <label class="small">Stop starting new work at <input id="until" type="time" title="Leave empty to run until the queue is empty"></label>
+    <button id="start" class="primary">Start</button>
+    <button id="stop">Stop</button>
+  </div>
+</nav>
+
+<main>
+  <!-- first run -->
+  <section id="page-setup" class="page">
+    <div class="card narrow">
+      <h1>Welcome to VU Forge</h1>
+      <p>Choose the forge folder. It holds the settings, the queue, the model library and the finished models. If you already used the command-line version, pick the same folder (for example <code>C:\VillagersUnited\Forge</code>) and everything carries over.</p>
+      <div class="row"><input id="setup-dir" class="grow"><button id="setup-browse">Browse…</button></div>
+      <div class="row"><button id="setup-go" class="primary">Use this folder</button></div>
+      <p id="setup-msg" class="msg"></p>
+    </div>
+  </section>
+
+  <section id="page-queue" class="page">
+    <div class="split">
+      <div class="left">
+        <div class="card">
+          <textarea id="prompt" rows="3" placeholder="Describe a model, e.g. a stone well with a wooden roof and a bucket on a rope"></textarea>
+          <div class="row"><input id="pname" placeholder="name (optional, e.g. well)" style="width:180px"><div class="grow"></div><button id="add" class="primary">Add to queue</button></div>
+        </div>
+        <div id="requests"></div>
+      </div>
+      <div class="right" id="detail"><div class="empty">Pick a model on the left to see it.</div></div>
+    </div>
+  </section>
+
+  <section id="page-library" class="page">
+    <div class="split">
+      <div class="left">
+        <div class="card">
+          <b>Add a model file to the library</b>
+          <p class="small">The library is what the LLM learns from: for each request it is shown the closest models. Only add models you're happy with. Approving a finished model in the queue adds it too.</p>
+          <div class="row"><input id="lib-path" class="grow" placeholder="path to a .js model file"><button id="lib-browse">Browse…</button></div>
+          <div class="row">
+            <select id="lib-kind"><option>creature</option><option>large_creature</option><option>prop</option><option>building</option></select>
+            <input id="lib-tags" class="grow" placeholder="tags, comma-separated (e.g. well, bucket, rope)">
+            <button id="lib-add" class="primary">Add</button>
+          </div>
+          <p id="lib-msg" class="msg"></p>
+        </div>
+        <div id="library"></div>
+      </div>
+      <div class="right" id="lib-detail"><div class="empty">Pick a library model to preview it.</div></div>
+    </div>
+  </section>
+
+  <section id="page-settings" class="page">
+    <div class="card narrow">
+      <h2>Settings</h2>
+      <p class="small" id="set-path"></p>
+      <div id="set-form" class="form"></div>
+      <div class="row"><button id="set-save" class="primary">Save</button><button id="set-doctor">Check setup</button><button id="set-folder">Change forge folder…</button></div>
+      <p id="set-msg" class="msg"></p>
+      <details><summary>Edit forge.toml directly</summary>
+        <textarea id="set-text" rows="24" spellcheck="false" class="mono"></textarea>
+        <div class="row"><button id="set-save-text">Save forge.toml</button></div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer id="logbox"><div class="loghead"><b>Activity</b><button id="log-clear" class="small">Clear</button></div><pre id="log"></pre></footer>
+<script src="app.js"></script>
+</body></html>

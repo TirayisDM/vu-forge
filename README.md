@@ -2,6 +2,21 @@
 
 Overnight model generator for Villagers Unite. You queue plain-English model requests. A local LLM running in Ollama then plans and writes each model in the Drystone delivery format. Every result is checked in headless Chrome with the model kit's renderer, and models that pass are committed to their own git branch for you to review.
 
+## The desktop app (VU Forge)
+
+Most people should use the app; it does everything below without a command line.
+
+1. Download **vu-forge-windows** from the latest run on the repo's Actions tab (or a Release) and run `VU Forge_x.y.z_x64-setup.exe`. There is also a portable `VU Forge (portable).exe` that needs no install.
+2. On first start, pick the forge folder. If you already used the command line, pick the same folder (e.g. `C:\VillagersUnited\Forge`): the queue, library and settings carry over. A new folder is set up for you.
+3. **Settings** → check the model name matches `ollama list`, then **Check setup**.
+4. **Queue**: describe a model, **Add to queue**, then **Start** (optionally set a time to stop starting new work, for overnight runs). Progress shows live; **Stop** finishes the current step and stops.
+5. Click a model to see it: **Preview** (3D, drag to turn, wheel to zoom, a button per pose, seeds, day/dusk/night, the villager for scale), **All poses**, **Review** (the 10-point checklist), **Notes**, **Plan**, **Code**, **Problems**. Then **Approve and add to library**, **Reject**, or type what should change and press **Revise**.
+6. **Library**: preview every model the LLM learns from, add a model file, or remove one.
+
+The app and the command line share the same folder and can be used side by side.
+
+## Command line
+
 ```
 vu-forge queue "a stone well with a wooden roof and a bucket on a rope"
 vu-forge queue "a pack mule with saddlebags" --name packMule

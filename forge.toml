@@ -1,0 +1,38 @@
+# vu-forge settings. Paths are relative to this file.
+
+[ollama]
+url = "http://127.0.0.1:11434"
+model = "muse-glimmer"            # what `ollama list` calls it; fallback below is used if this one is missing
+fallback_model = "qwen3-coder:30b"
+num_ctx = 32768                   # Ollama's default context is far too small for the brief + examples
+temperature = 0.4
+think = "high"                    # reasoning level for models that support it: false, true, "low", "medium", "high"
+keep_alive = "30m"                # keep the model loaded between steps
+timeout_secs = 1800               # a single step may take a long time on a 30B model
+
+[paths]
+brief = "context/brief.md"
+examples = ["context/examples/tent.js", "context/examples/goblin.js"]
+database = "forge.db"
+output = "out"                    # one folder per model, same layout as the project's models/ folder
+
+[checker]
+chrome = ""                       # empty = find Chrome or Edge; or a full path to chrome.exe / msedge.exe
+chrome_args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+timeout_secs = 90
+max_retries = 3                   # attempts per step before it is flagged
+review_rounds = 2                 # times the model may look at its own screenshots and fix what it sees
+lowest_y_tol = 0.02
+
+[budgets]                         # from the model brief
+creature = { meshes = 10, triangles = 1500 }
+large_creature = { meshes = 12, triangles = 3000 }
+prop = { meshes = 4, triangles = 3000 }
+building = { meshes = 8, triangles = 6000 }
+
+[git]
+enabled = false                   # set true once `repo` points at a clone of your GitHub repo
+repo = ""                         # e.g. "C:/dev/villagers-unite-forge"
+models_dir = "models"             # inside the repo
+branch_prefix = "model/"
+push = false                      # true = git push the branch after committing

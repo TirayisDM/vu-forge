@@ -1,0 +1,199 @@
+//! Loads a model in headless Chrome with the kit's renderer, runs every pose and measures it.
+
+use crate::config::{Budget, Config};
+use anyhow::{anyhow, Context, Result};
+use base64::Engine;
+use regex::Regex;
+use serde::Deserialize;
+use serde_json::json;
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+const HARNESS: &str = include_str!("../assets/harness.html");
+const CHECK_JS: &str = include_str!("../assets/check.js");
+const THREE_JS: &str = include_str!("../assets/three.min.js");
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Mode { Geos, Full }
+
+#[derive(Debug, Default, Deserialize)]
+pub struct PoseStats {
+    pub meshes: u32,
+    pub triangles: u32,
+    #[serde(rename = "lowestY")]
+    pub lowest_y: f64,
+    pub size: [f64; 3],
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Report {
+    pub ok: bool,
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+    #[serde(default)]
+    pub poses: BTreeMap<String, PoseStats>,
+    #[serde(default)]
+    pub geos: BTreeMap<String, f64>,
+    #[serde(default, rename = "geoTriangles")]
+    pub geo_triangles: f64,
+    /// data:image/png;base64,... of the four views (front, side, back, three-quarter above)
+    #[serde(default)]
+    pub image: Option<String>,
+}
+
+impl Report {
+    pub fn image_b64(&self) -> Option<String> {
+        self.image.as_ref().and_then(|s| s.split_once(',').map(|(_, b)| b.to_string()))
+    }
+    pub fn save_image(&self, path: &Path) -> Result<bool> {
+        let Some(b) = self.image_b64() else { return Ok(false) };
+        std::fs::write(path, base64::engine::general_purpose::STANDARD.decode(b)?)?;
+        Ok(true)
+    }
+    /// Plain-text summary to show the model or a person.
+    pub fn text(&self) -> String {
+        let mut s = String::new();
+        s += if self.ok { "CHECK PASSED\n" } else { "CHECK FAILED\n" };
+        for e in &self.errors { s += &format!("error: {e}\n"); }
+        for w in &self.warnings { s += &format!("warning: {w}\n"); }
+        for (p, r) in &self.poses {
+            s += &format!("pose {p}: {} meshes, {} triangles, lowest y {:.3} m, size {:.2} x {:.2} x {:.2} m (x, y, z)\n",
+                r.meshes, r.triangles, r.lowest_y, r.size[0], r.size[1], r.size[2]);
+        }
+        if self.poses.is_empty() && !self.geos.is_empty() {
+            s += &format!("geometry: {} parts, {} triangles in total\n", self.geos.len(), self.geo_triangles);
+        }
+        s
+    }
+}
+
+/// Rules from the brief that can be checked on the source text alone.
+/// `names` are the model prefixes the file may declare (normally just one).
+pub fn static_check(code: &str, names: &[String]) -> (Vec<String>, Vec<String>) {
+    let (mut errors, mut warnings) = (vec![], vec![]);
+    let allowed: Vec<String> = names.iter()
+        .flat_map(|n| { let c = cap_first(n); [format!("{n}Geos"), format!("build{c}"), format!("pose{c}"), n.to_uppercase()] })
+        .collect();
+    let code = &strip_comments(code);
+    let decl = Regex::new(r"(?m)^(?:async\s+)?(?:function\s*\*?\s*([A-Za-z_$][\w$]*)|(?:const|let|var|class)\s+([A-Za-z_$][\w$]*))").unwrap();
+    for c in decl.captures_iter(code) {
+        let n = c.get(1).or(c.get(2)).unwrap().as_str();
+        if !allowed.iter().any(|a| a == n) {
+            errors.push(format!("top-level name `{n}` is not allowed; only {} may be top-level", allowed.join(", ")));
+        }
+    }
+    for (pat, why) in [
+        (r"Math\.random", "uses Math.random (use mulberry(seed))"),
+        (r"\bdocument\.|\bwindow\.|addEventListener|requestAnimationFrame|setTimeout|setInterval", "touches the DOM or timers (no behaviour or DOM in models)"),
+        (r"\bimport\s|\brequire\(|\bfetch\(|Loader\(", "loads files or modules (everything must be built in code)"),
+        (r"Texture\(", "uses a texture (colour must be per-vertex)"),
+    ] {
+        if Regex::new(pat).unwrap().is_match(code) { errors.push(why.to_string()); }
+    }
+    if Regex::new(r"new THREE\.Mesh[A-Za-z]*Material\(").unwrap().is_match(code) {
+        warnings.push("creates its own material; every mesh must use chickMat".into());
+    }
+    (errors, warnings)
+}
+
+/// Removes // and /* */ comments so words in comments don't trip the rules (strings are left alone).
+fn strip_comments(code: &str) -> String {
+    let re = Regex::new(r#"(?s)/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`"#).unwrap();
+    re.replace_all(code, |c: &regex::Captures| {
+        let m = &c[0];
+        if m.starts_with("//") || m.starts_with("/*") { String::new() } else { m.to_string() }
+    }).into_owned()
+}
+
+/// Model prefixes named in `// ===== MODEL: name =====` headers.
+pub fn header_names(code: &str) -> Vec<String> {
+    Regex::new(r"(?m)^// ===== MODEL: *([A-Za-z0-9_]+)").unwrap().captures_iter(code).map(|c| c[1].to_string()).collect()
+}
+
+pub fn cap_first(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// Reads `// Poses: a, b, c.` from the model's header comment.
+pub fn poses_from_header(code: &str) -> Vec<String> {
+    let re = Regex::new(r"(?m)^//\s*Poses:\s*([^\n]*)").unwrap();
+    re.captures(code)
+        .map(|c| {
+            let line = c[1].split('.').next().unwrap_or("");
+            line.split(',').map(|p| p.trim().split_whitespace().next().unwrap_or("").to_string())
+                .filter(|p| !p.is_empty() && p.chars().all(|ch| ch.is_alphanumeric() || ch == '_' || ch == '-'))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn find_chrome(cfg: &Config) -> Result<PathBuf> {
+    if !cfg.checker.chrome.is_empty() { return Ok(cfg.path(&cfg.checker.chrome)); }
+    if let Ok(p) = headless_chrome::browser::default_executable() { return Ok(p); }
+    for p in [
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/microsoft-edge",
+    ] {
+        if Path::new(p).exists() { return Ok(PathBuf::from(p)); }
+    }
+    Err(anyhow!("no Chrome or Edge found; set [checker] chrome in forge.toml"))
+}
+
+pub fn check(cfg: &Config, code: &str, name: &str, poses: &[String], budget: Budget, mode: Mode) -> Result<Report> {
+    check_with(cfg, code, name, &[name.to_string()], poses, budget, mode)
+}
+
+/// Like `check`, but the file may also declare the other model prefixes in `allowed` (files holding several models).
+pub fn check_with(cfg: &Config, code: &str, name: &str, allowed: &[String], poses: &[String], budget: Budget, mode: Mode) -> Result<Report> {
+    let (s_err, s_warn) = static_check(code, allowed);
+    let dir = std::env::temp_dir().join(format!("vu-forge-check-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(dir.join("harness.html"), HARNESS)?;
+    std::fs::write(dir.join("check.js"), CHECK_JS)?;
+    if !dir.join("three.min.js").exists() { std::fs::write(dir.join("three.min.js"), THREE_JS)?; }
+    std::fs::write(dir.join("model.js"), code)?;
+    let cfg_js = json!({
+        "name": name, "poses": poses, "mode": if mode == Mode::Geos { "geos" } else { "full" },
+        "maxMeshes": budget.meshes, "maxTriangles": budget.triangles, "lowestYTol": cfg.checker.lowest_y_tol,
+    });
+    std::fs::write(dir.join("cfg.js"), format!("window.__CFG = {cfg_js};"))?;
+
+    let chrome = find_chrome(cfg)?;
+    let args: Vec<&OsStr> = cfg.checker.chrome_args.iter().map(OsStr::new).collect();
+    let opts = headless_chrome::LaunchOptions::default_builder()
+        .path(Some(chrome))
+        .headless(true)
+        .sandbox(cfg!(windows))
+        .enable_gpu(true)
+        .window_size(Some((1100, 1100)))
+        .args(args)
+        .idle_browser_timeout(Duration::from_secs(cfg.checker.timeout_secs + 30))
+        .build()
+        .map_err(|e| anyhow!("chrome options: {e}"))?;
+    let browser = headless_chrome::Browser::new(opts).context("starting headless Chrome")?;
+    let tab = browser.new_tab()?;
+    let url = format!("file:///{}", dir.join("harness.html").to_string_lossy().replace('\\', "/").trim_start_matches('/'));
+    tab.navigate_to(&url)?;
+    tab.wait_until_navigated()?;
+
+    let started = Instant::now();
+    let raw = loop {
+        let v = tab.evaluate("window.__result ? JSON.stringify(window.__result) : ''", false)?;
+        let s = v.value.and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
+        if !s.is_empty() { break s; }
+        if started.elapsed().as_secs() > cfg.checker.timeout_secs {
+            let errs = tab.evaluate("JSON.stringify(window.__errors || [])", false)?.value;
+            return Ok(Report { ok: false, errors: vec![format!("check timed out after {}s (infinite loop?); page errors: {:?}", cfg.checker.timeout_secs, errs)], ..Default::default() });
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    let mut r: Report = serde_json::from_str(&raw).context("reading checker result")?;
+    r.errors.splice(0..0, s_err);
+    r.warnings.extend(s_warn);
+    r.ok = r.errors.is_empty();
+    Ok(r)
+}

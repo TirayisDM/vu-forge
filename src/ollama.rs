@@ -66,12 +66,17 @@ impl Ollama {
 
     /// One non-streamed chat call. `format` is an optional JSON schema for structured output.
     pub fn chat(&self, messages: &[Msg], format: Option<Value>) -> Result<Reply> {
+        self.chat_at(messages, format, None)
+    }
+
+    /// `chat` with an optional temperature in place of the configured one (used to vary candidate versions).
+    pub fn chat_at(&self, messages: &[Msg], format: Option<Value>, temperature: Option<f32>) -> Result<Reply> {
         let mut body = json!({
             "model": self.model,
             "messages": messages,
             "stream": false,
             "keep_alive": self.cfg.ollama.keep_alive,
-            "options": { "num_ctx": self.cfg.ollama.num_ctx, "temperature": self.cfg.ollama.temperature },
+            "options": { "num_ctx": self.cfg.ollama.num_ctx, "temperature": temperature.unwrap_or(self.cfg.ollama.temperature) },
         });
         if let Some(f) = format { body["format"] = f; }
         if self.thinking {

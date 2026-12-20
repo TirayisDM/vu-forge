@@ -25,6 +25,8 @@ pub struct PoseStats {
     #[serde(rename = "lowestY")]
     pub lowest_y: f64,
     pub size: [f64; 3],
+    #[serde(default)]
+    pub moved: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -38,14 +40,24 @@ pub struct Report {
     pub geos: BTreeMap<String, f64>,
     #[serde(default, rename = "geoTriangles")]
     pub geo_triangles: f64,
-    /// data:image/png;base64,... of the four views (front, side, back, three-quarter above)
+    /// data:image/png;base64,... contact sheet: one row per pose, four views (front, side, back, three-quarter above)
     #[serde(default)]
     pub image: Option<String>,
+    /// data:image/jpeg;base64,... per pose: the four views as a 2x2 grid, for the reviewer
+    #[serde(default)]
+    pub images: BTreeMap<String, String>,
+    /// Names of the meshes, from the groups the build returned
+    #[serde(default)]
+    pub parts: Vec<String>,
 }
 
 impl Report {
     pub fn image_b64(&self) -> Option<String> {
         self.image.as_ref().and_then(|s| s.split_once(',').map(|(_, b)| b.to_string()))
+    }
+    /// (pose, base64 JPEG) for the reviewer, in the order given.
+    pub fn pose_images(&self, order: &[String]) -> Vec<(String, String)> {
+        order.iter().filter_map(|p| self.images.get(p).and_then(|s| s.split_once(',')).map(|(_, b)| (p.clone(), b.to_string()))).collect()
     }
     pub fn save_image(&self, path: &Path) -> Result<bool> {
         let Some(b) = self.image_b64() else { return Ok(false) };
@@ -58,9 +70,12 @@ impl Report {
         s += if self.ok { "CHECK PASSED\n" } else { "CHECK FAILED\n" };
         for e in &self.errors { s += &format!("error: {e}\n"); }
         for w in &self.warnings { s += &format!("warning: {w}\n"); }
+        if !self.parts.is_empty() { s += &format!("meshes (by the group they hang from): {}\n", self.parts.join(", ")); }
         for (p, r) in &self.poses {
-            s += &format!("pose {p}: {} meshes, {} triangles, lowest y {:.3} m, size {:.2} x {:.2} x {:.2} m (x, y, z)\n",
+            s += &format!("pose {p}: {} meshes, {} triangles, lowest y {:.3} m, size {:.2} x {:.2} x {:.2} m (x, y, z)",
                 r.meshes, r.triangles, r.lowest_y, r.size[0], r.size[1], r.size[2]);
+            if !r.moved.is_empty() { s += &format!("; moved vs the first pose: {}", r.moved.join(", ")); }
+            s += "\n";
         }
         if self.poses.is_empty() && !self.geos.is_empty() {
             s += &format!("geometry: {} parts, {} triangles in total\n", self.geos.len(), self.geo_triangles);
@@ -158,7 +173,7 @@ pub fn check_with(cfg: &Config, code: &str, name: &str, allowed: &[String], pose
     std::fs::write(dir.join("model.js"), code)?;
     let cfg_js = json!({
         "name": name, "poses": poses, "mode": if mode == Mode::Geos { "geos" } else { "full" },
-        "maxMeshes": budget.meshes, "maxTriangles": budget.triangles, "lowestYTol": cfg.checker.lowest_y_tol,
+        "maxMeshes": budget.meshes, "renderPoses": cfg.generation.review_poses, "maxTriangles": budget.triangles, "lowestYTol": cfg.checker.lowest_y_tol,
     });
     std::fs::write(dir.join("cfg.js"), format!("window.__CFG = {cfg_js};"))?;
 

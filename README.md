@@ -13,25 +13,56 @@ vu-forge status
 
 | Step | What the model does | What vu-forge checks |
 |---|---|---|
-| plan | Picks the name, kind, size, parts, pivots and poses (JSON) | Valid name, at least one pose, unique name |
+| plan | Picks the name, kind, size, parts, pivots and poses (JSON). It sees a list of every library model, so it matches their scale | Valid name, at least one pose, unique name |
 | geos | Writes `<NAME>` and `<name>Geos()` only | Loads in Chrome, every part is a merged BufferGeometry with vertex colours |
-| rig | Writes the full file: header, build and pose functions | Brief rules (top-level names, no Math.random/DOM/textures, chickMat, castShadow), seeds 1/2/3/17 build, every pose runs, mesh and triangle budget, lowest y |
-| review | Looks at 4 rendered views (if the model takes images) plus the numbers, and lists real problems | Any fix must pass the full check again, or the last passing version is kept |
+| rig | Writes the full file: header, build and pose functions | Brief rules (top-level names, no Math.random/DOM/textures, chickMat, castShadow), seeds 1/2/3/17 build, every pose runs, mesh and triangle budget, lowest y, floating parts, size against the plan |
+| review | Looks at four views of **every pose**, plus which parts moved in each pose, and answers a 10-point checklist (size, identity, grounded, no clipping, attached parts follow their motion, poses differ, parts present, rig, mesh count, colour) | Any fix must pass the full check again, or the last passing version is kept. The fixed version is reviewed again |
+| pick | (with `variants` > 1) | Keeps the version with the best review score |
 | note | Writes the integration note | A "what was checked" section is added by vu-forge, not by the model |
 | commit | | Copied to `models/<name>/` on branch `model/<name>` via a temporary worktree, so your own checkout is never switched |
 
-When a step fails a check, the model gets its own code back along with the checker's errors and tries again. After `max_retries` failed tries (3 by default), the request is marked **stuck** and the queue moves on to the next one. Run `vu-forge show <id>` to see why it got stuck, and `vu-forge retry <id>` to try it again.
+With `variants = 2` (the default), the plan is shared, and each version runs geos, rig and review on its own. The second version is told to make its own design choices and runs a little warmer. All versions are kept in `out/<name>/candidates/`, and `versions.txt` shows their scores.
+
+When a step fails a check, the model gets its own code back along with the checker's errors and tries again. After `max_retries` failed tries (3 by default), the request (or that version) is marked **stuck** and the queue moves on. Run `vu-forge show <id>` to see why it got stuck, and `vu-forge retry <id>` to try it again.
 
 The queue lives in `forge.db` (SQLite), so you can stop the run with Ctrl-C, or reboot, and nothing is lost. Run `vu-forge run` again to carry on. If Ollama or Chrome stops responding, the run waits a minute and tries the same step again. After 5 failures in a row, it stops.
 
-Every model ends up in `out/<name>/`: `<name>.js`, `<name>-views.png`, `<name>-integration-note.md`, `plan.json` and `check-report.txt`. That's the same layout as the project's `models/` folder.
+Every model ends up in `out/<name>/`: `<name>.js`, `<name>-views.png` (one row per pose), `<name>-integration-note.md`, `plan.json`, `review.json` and `check-report.txt`.
+
+## Revising a model with your own notes
+
+```
+vu-forge revise well "the rope should shorten when the bucket rises, and stay attached to the bucket"
+vu-forge run
+```
+
+The model is looked up in this order: the last run of that name, then `out/<name>/<name>.js`, then the library. You can also point at any file with `--file path\to\model.js`. A revision runs revise, review, note and commit. The previous file is kept as `<name>.before-revision.js`, and the commit goes on a new branch (`model/well-2`).
+
+## The model library
+
+`library/` holds the finished models the LLM learns from. It starts with every model made so far in this project, except the well:
+
+- `library/models/*.js`: the model files.
+- `library/library.toml`: one entry per file, with its `kind` (creature, large_creature, prop, building), `tags` (extra words to match requests against) and `example = false` for models that should never be shown.
+- `library/helpers.js`: shared helpers (merge, box, cyl, strut, slab, shades, tint, M4...). The LLM writes `/* @helpers */` inside its Geos function, and vu-forge pastes this file in its place, so the delivered model stays self-contained. You can edit it; the LLM sees whatever is in it.
+
+For each request, vu-forge shows the LLM the closest library models (`examples_per_request`, default 2). It picks the same kind first, then the models that share the most words with the request, within `max_example_chars`.
+
+```
+vu-forge library list
+vu-forge library add out\well\well.js --kind prop --tags "well,windlass,bucket,rope"
+vu-forge library pick "a stone well with a bucket" --kind prop     # which examples would be used
+vu-forge library remove well
+```
+
+`library add` runs the checker first and refuses a model that doesn't work (pass `--force` to add it anyway). Add models once you're happy with them, because they teach every later model. `vu-forge init` adds the bundled library to a folder without touching files that are already there. If you edit `library.toml` by hand, keep it valid TOML.
 
 ## Setup on Windows
 
 1. Install Rust from https://rustup.rs. It will offer to install the Visual Studio C++ build tools; say yes, because they're needed for SQLite.
 2. Make sure Ollama is running and the model is pulled: `ollama pull muse-glimmer`. Then check `ollama list` to see the exact name.
 3. In this folder, run `cargo build --release`. The program is `target\release\vu-forge.exe`.
-4. Make a working folder and run `vu-forge init C:\forge` there. That writes `forge.toml` and `context\` (the model brief and two example models).
+4. Make a working folder and run `vu-forge init C:\forge` there. That writes `forge.toml`, `context\brief.md` and the model library in `library\`. Upgrading from 0.1? Run `vu-forge init` in your existing forge folder. It adds the library and keeps your settings. The 0.1 default `examples` setting is ignored in favour of the library.
 5. Edit `forge.toml`:
    - `[ollama] model`: the name from `ollama list`.
    - `[git]`: set `enabled = true` and `repo` to a clone of your GitHub repo. Set `push = true` to push each branch.
@@ -40,9 +71,10 @@ Every model ends up in `out/<name>/`: `<name>.js`, `<name>-views.png`, `<name>-i
 
 ## Tuning
 
-- `num_ctx` is 32768. The brief and the two examples take about 12K tokens, which leaves room for the reply. Ollama's default is much smaller, so leave this setting in place.
+- `num_ctx` is 32768. The brief, helpers and two examples take up to about 18K tokens, which leaves room for the reply. If replies get cut off, raise `num_ctx` to 40960 or lower `max_example_chars`. Ollama's default is much smaller, so leave this setting in place.
 - `think = "high"` turns on reasoning for models that support it. Set it to `false` for faster, less careful runs.
-- `examples` are the models shown to the LLM. Swap in ones close to what you're queuing: a building example for buildings, a creature for creatures.
+- `[paths] examples`: leave it as `[]` to pick from the library. Listing files there fixes the examples for every request.
+- `[generation]`: `variants`, `examples_per_request`, `max_example_chars`, `review_poses` (poses rendered for the reviewer) and `use_helpers`.
 - `[budgets]` come from the brief. `kind` is chosen by the model in the plan step.
 - All prompts are in `src/prompts.rs`.
 
@@ -52,7 +84,7 @@ Every model ends up in `out/<name>/`: `<name>.js`, `<name>-views.png`, `<name>-i
 vu-forge check path\to\model.js --kind creature --image views.png
 ```
 
-The checker accepts files that hold several models, such as the blacksmith and forge file.
+The checker accepts files that hold several models, such as the blacksmith and forge file, and expands `/* @helpers */`. `--image` saves one row of views per pose.
 
 ## Getting the Windows program without building it
 

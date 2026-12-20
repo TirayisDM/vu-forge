@@ -1,0 +1,134 @@
+# vu-forge model library: finished models the LLM is shown as examples.
+# vu-forge picks the closest matches for each request (same kind first, then shared words in
+# the request, title and tags). Add your own with:  vu-forge library add path\to\model.js --kind building --tags "stone,roof"
+#
+# kind: creature | large_creature | prop | building     (sets the budget the example was built to)
+# tags: extra words to match requests against (the file's header description is matched too)
+# example = false keeps a model in the library but never shows it as an example.
+
+[[model]]
+file = "tent.js"
+kind = "building"
+tags = ["canvas", "camp", "shelter", "door", "flap", "rope", "poles"]
+
+[[model]]
+file = "yurt.js"
+kind = "building"
+tags = ["felt", "round", "home", "door", "stovepipe", "nomad"]
+
+[[model]]
+file = "hide-lodge.js"
+kind = "building"
+tags = ["hide", "lodge", "giant", "home", "poles", "untgaroth"]
+
+[[model]]
+file = "nyook-house.js"
+kind = "building"
+tags = ["stone", "dome", "turf", "house", "hobbit", "berries", "window"]
+
+[[model]]
+file = "market-stall.js"
+kind = "building"
+tags = ["stall", "market", "canopy", "shop", "produce", "trade"]
+
+[[model]]
+file = "horse-paddock.js"
+kind = "building"
+tags = ["fence", "paddock", "gate", "horse", "shelter", "farm"]
+
+[[model]]
+file = "sheep-pen.js"
+kind = "building"
+tags = ["fence", "pen", "gate", "barn", "sheep", "farm", "lean-to"]
+
+[[model]]
+file = "graveyard.js"
+kind = "building"
+tags = ["wall", "drystone", "graves", "headstone", "tree", "bench", "gate"]
+
+[[model]]
+file = "windmill.js"
+kind = "building"
+tags = ["mill", "sails", "tower", "rotating", "flour", "wind"]
+
+[[model]]
+file = "water-mill.js"
+kind = "building"
+tags = ["mill", "wheel", "water", "stream", "stone", "rotating"]
+
+[[model]]
+file = "treadwheel-crane.js"
+kind = "building"
+tags = ["crane", "wheel", "rope", "pulley", "lift", "timber", "construction"]
+
+[[model]]
+file = "ore-wagon.js"
+kind = "prop"
+tags = ["wagon", "cart", "wheels", "vehicle", "ore", "handle", "load"]
+
+[[model]]
+file = "bushes.js"
+kind = "prop"
+tags = ["plant", "bush", "shrub", "berries", "growth", "foliage"]
+
+[[model]]
+file = "goblin.js"
+kind = "creature"
+tags = ["humanoid", "monster", "small", "bow", "dagger", "bag", "biped"]
+
+[[model]]
+file = "orc.js"
+kind = "creature"
+tags = ["humanoid", "monster", "large", "axe", "sack", "biped"]
+
+[[model]]
+file = "nyook.js"
+kind = "creature"
+tags = ["humanoid", "species", "small", "dagger", "flute", "biped"]
+
+[[model]]
+file = "untgaroth.js"
+kind = "large_creature"
+tags = ["humanoid", "giant", "species", "maul", "boulder", "biped"]
+
+[[model]]
+file = "wolf-spider.js"
+kind = "large_creature"
+tags = ["spider", "monster", "eight", "legs", "animal", "beast"]
+
+[[model]]
+file = "black-widow.js"
+kind = "large_creature"
+tags = ["spider", "monster", "eight", "legs", "animal", "beast"]
+
+[[model]]
+file = "sod-cutter.js"
+kind = "creature"
+tags = ["villager", "worker", "spade", "turf", "tool", "progress"]
+
+[[model]]
+file = "mason.js"
+kind = "creature"
+tags = ["villager", "worker", "hammer", "stone", "barrow", "foundation", "construction"]
+
+[[model]]
+file = "carpenter.js"
+kind = "creature"
+tags = ["villager", "worker", "axe", "mallet", "logs", "roof", "construction"]
+
+[[model]]
+file = "blacksmith.js"
+kind = "creature"
+tags = ["villager", "worker", "hammer", "forge", "anvil", "fire", "smoke"]
+
+[[model]]
+file = "guard.js"
+kind = "creature"
+tags = ["villager", "soldier", "sword", "shield", "torch", "lantern", "bardiche"]
+
+[[model]]
+file = "crossbow-guard.js"
+kind = "creature"
+tags = ["villager", "soldier", "crossbow", "ranged"]
+needs = ["guard.js"]
+example = false     # only works with guard.js loaded first

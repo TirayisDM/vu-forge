@@ -17,6 +17,11 @@ pub struct Request {
     pub plan: Option<String>,
     pub code: Option<String>,
     pub review_round: i64,
+    /// For a candidate version: the request it belongs to, and its number (1, 2, ...).
+    pub parent_id: Option<i64>,
+    pub candidate: i64,
+    /// Review score of the current code (checks passed), used to pick the best candidate.
+    pub score: Option<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -48,6 +53,11 @@ impl Db {
                id INTEGER PRIMARY KEY, request_id INTEGER, stage TEXT, attempt INTEGER, model TEXT,
                seconds REAL, tokens INTEGER, ok INTEGER, message TEXT, at TEXT);",
         )?;
+        // columns added in v0.2; older databases get them here
+        for (col, ty) in [("parent_id", "INTEGER"), ("candidate", "INTEGER NOT NULL DEFAULT 0"), ("score", "REAL")] {
+            let has: bool = conn.prepare("SELECT 1 FROM pragma_table_info('requests') WHERE name = ?1")?.exists([col])?;
+            if !has { conn.execute_batch(&format!("ALTER TABLE requests ADD COLUMN {col} {ty};"))?; }
+        }
         Ok(Db { conn })
     }
 
@@ -59,6 +69,41 @@ impl Db {
         let id = self.conn.last_insert_rowid();
         self.add_job(id, "plan")?;
         Ok(id)
+    }
+
+    /// A revision of an existing model: starts at the `revise` step with the given code and plan.
+    pub fn add_revision(&self, notes: &str, name: &str, kind: &str, plan: &str, code: &str) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO requests(prompt, name, kind, plan, code, created_at, updated_at) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+            params![format!("revise: {notes}"), name, kind, plan, code, now()],
+        )?;
+        let id = self.conn.last_insert_rowid();
+        self.add_job(id, "revise")?;
+        Ok(id)
+    }
+
+    /// A candidate version of `parent`, sharing its plan; starts at the geometry step.
+    pub fn add_candidate(&self, parent: &Request, n: i64) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO requests(prompt, name, kind, plan, parent_id, candidate, status, created_at, updated_at) VALUES(?1, ?2, ?3, ?4, ?5, ?6, 'queued', ?7, ?7)",
+            params![parent.prompt, parent.name, parent.kind, parent.plan, parent.id, n, now()],
+        )?;
+        let id = self.conn.last_insert_rowid();
+        self.add_job(id, "geos")?;
+        Ok(id)
+    }
+
+    pub fn candidates(&self, parent: i64) -> Result<Vec<Request>> {
+        let ids: Vec<i64> = self.conn.prepare("SELECT id FROM requests WHERE parent_id = ?1 ORDER BY candidate")?
+            .query_map([parent], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        ids.into_iter().map(|i| self.request(i)).collect()
+    }
+
+    /// The latest finished (or running) request for a model name, not counting candidates.
+    pub fn latest_for_name(&self, name: &str) -> Result<Option<Request>> {
+        let id: Option<i64> = self.conn.query_row(
+            "SELECT id FROM requests WHERE name = ?1 AND parent_id IS NULL ORDER BY id DESC LIMIT 1", [name], |r| r.get(0)).optional()?;
+        id.map(|i| self.request(i)).transpose()
     }
 
     pub fn name_taken(&self, name: &str, except: i64) -> Result<bool> {
@@ -79,7 +124,8 @@ impl Db {
             "SELECT j.id, j.request_id, j.stage, j.attempts, j.last_error, j.last_output FROM jobs j
              JOIN requests r ON r.id = j.request_id
              WHERE j.status = 'pending' AND r.status IN ('queued', 'working')
-             ORDER BY r.id, j.id LIMIT 1",
+               AND NOT (j.stage = 'pick' AND EXISTS (SELECT 1 FROM requests c WHERE c.parent_id = r.id AND c.status IN ('queued', 'working')))
+             ORDER BY COALESCE(r.parent_id, r.id), r.id, j.id LIMIT 1",
             [],
             |r| Ok(Job { id: r.get(0)?, request_id: r.get(1)?, stage: r.get(2)?, attempts: r.get(3)?, last_error: r.get(4)?, last_output: r.get(5)? }),
         ).optional()?)
@@ -87,15 +133,16 @@ impl Db {
 
     pub fn request(&self, id: i64) -> Result<Request> {
         Ok(self.conn.query_row(
-            "SELECT id, prompt, name, kind, status, plan, code, review_round FROM requests WHERE id = ?1",
+            "SELECT id, prompt, name, kind, status, plan, code, review_round, parent_id, candidate, score FROM requests WHERE id = ?1",
             [id],
-            |r| Ok(Request { id: r.get(0)?, prompt: r.get(1)?, name: r.get(2)?, kind: r.get(3)?, status: r.get(4)?, plan: r.get(5)?, code: r.get(6)?, review_round: r.get(7)? }),
+            |r| Ok(Request { id: r.get(0)?, prompt: r.get(1)?, name: r.get(2)?, kind: r.get(3)?, status: r.get(4)?, plan: r.get(5)?, code: r.get(6)?,
+                review_round: r.get(7)?, parent_id: r.get(8)?, candidate: r.get(9)?, score: r.get(10)? }),
         )?)
     }
 
     pub fn set_request(&self, id: i64, field: &str, value: &dyn rusqlite::ToSql) -> Result<()> {
         // field names are fixed strings from this crate, never user input
-        assert!(["name", "kind", "status", "plan", "code", "review_round"].contains(&field));
+        assert!(["name", "kind", "status", "plan", "code", "review_round", "score"].contains(&field));
         self.conn.execute(&format!("UPDATE requests SET {field} = ?1, updated_at = ?2 WHERE id = ?3"), params![value, now(), id])?;
         Ok(())
     }
@@ -114,6 +161,7 @@ impl Db {
             params![attempts, error, output, if flagged { "flagged" } else { "pending" }, now(), job.id],
         )?;
         if flagged { self.set_request(job.request_id, "status", &"flagged")?; }
+        // a stuck candidate doesn't stop its siblings; the pick step just ignores it
         Ok(flagged)
     }
 
@@ -134,15 +182,23 @@ impl Db {
 
     pub fn status_rows(&self) -> Result<Vec<(i64, String, String, String, String)>> {
         let mut st = self.conn.prepare(
-            "SELECT r.id, COALESCE(r.name, '-'), r.status,
+            "SELECT r.id, CASE WHEN r.parent_id IS NULL THEN COALESCE(r.name, '-') ELSE '  └ version ' || r.candidate END, r.status,
                COALESCE((SELECT stage || CASE WHEN status = 'flagged' THEN ' (stuck)' ELSE ' (try ' || (attempts + 1) || ')' END FROM jobs WHERE request_id = r.id AND status != 'done' ORDER BY id LIMIT 1), 'finished'),
-               r.prompt FROM requests r ORDER BY r.id")?;
+               CASE WHEN r.parent_id IS NULL THEN r.prompt ELSE COALESCE('review score ' || r.score, '') END
+             FROM requests r ORDER BY COALESCE(r.parent_id, r.id), r.id")?;
         let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// Review problems logged for this request alone (not its candidates).
+    pub fn review_issues(&self, id: i64) -> Result<Vec<String>> {
+        let mut st = self.conn.prepare("SELECT message FROM log WHERE request_id=?1 AND stage='review' AND ok=0 ORDER BY id")?;
+        let rows = st.query_map([id], |r| r.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     pub fn last_errors(&self, id: i64) -> Result<Vec<(String, String)>> {
-        let mut st = self.conn.prepare("SELECT stage, message FROM log WHERE request_id=?1 AND ok=0 ORDER BY id DESC LIMIT 5")?;
+        let mut st = self.conn.prepare("SELECT stage, message FROM log WHERE (request_id=?1 OR request_id IN (SELECT id FROM requests WHERE parent_id=?1)) AND ok=0 ORDER BY id DESC LIMIT 5")?;
         let rows = st.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }

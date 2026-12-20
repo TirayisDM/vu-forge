@@ -4,21 +4,32 @@ use crate::config::Config;
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 
-pub fn system(cfg: &Config) -> Result<String> {
+/// The system prompt: role, brief, optional helpers description, and the example models for this request.
+pub fn system(cfg: &Config, examples: &[(String, String)], helpers: Option<&str>, catalogue: Option<&str>) -> Result<String> {
     let brief = std::fs::read_to_string(cfg.path(&cfg.paths.brief)).context("reading the model brief")?;
     let mut s = String::from(
         "You are the 3D modeller for Villagers Unite, a fantasy RPG whose models follow the Drystone model brief below. \
          You write three.js r128 model code exactly in the brief's delivery format. You cannot see the model kit: instead, an \
          automatic checker loads your code in the kit's renderer, runs every pose and reports errors, mesh and triangle counts, \
-         sizes and the lowest point, and may show you rendered views. Fix exactly what it reports.\n\
+         sizes, the lowest point, which parts move in each pose, and parts that float, and a reviewer looks at rendered views of every pose. \
+         Fix exactly what they report.\n\
          Never ask questions; make sensible choices and state them in comments. Reply with code in one ```js block when asked for code, \
          and with JSON only when asked for JSON.\n\n===== MODEL BRIEF =====\n",
     );
     s += &brief;
-    for ex in &cfg.paths.examples {
-        let p = cfg.path(ex);
-        let code = std::fs::read_to_string(&p).with_context(|| format!("reading example {}", p.display()))?;
-        s += &format!("\n\n===== FINISHED EXAMPLE: {} =====\n```js\n{}\n```", p.file_name().unwrap().to_string_lossy(), code.trim());
+    if let Some(h) = helpers {
+        s += &format!(
+            "\n\n===== SHARED HELPERS =====\nTo save effort, write the line `{}` as the first line inside your `<name>Geos` function. \
+             vu-forge replaces it with the code below before checking, so the delivered file stays self-contained. Then use these helpers \
+             instead of writing your own, and do not declare any of these names yourself:\n```js\n{}\n```",
+            crate::library::HELPERS_MARKER, h.trim()
+        );
+    }
+    if let Some(c) = catalogue {
+        s += &format!("\n\n===== MODELS THAT ALREADY EXIST (match their scale; don't duplicate them) =====\n{c}");
+    }
+    for (name, code) in examples {
+        s += &format!("\n\n===== FINISHED EXAMPLE: {name} =====\n```js\n{}\n```", code.trim());
     }
     Ok(s)
 }
@@ -41,6 +52,21 @@ pub fn plan_schema() -> Value {
         },
         "required": ["name", "title", "kind", "description", "size_m", "colours", "parts", "poses", "notes"]
     })
+}
+
+pub fn revise(notes: &str, code: &str) -> String {
+    format!(
+        "Here is an existing model:\n```js\n{code}\n```\n\nRevise it according to these notes from the game's designer:\n{notes}\n\n\
+         Keep everything else as it is (names, pivots, poses, size) unless the notes ask for a change. Send the complete model file in one ```js block."
+    )
+}
+
+pub fn variant_nudge(n: i64, of: u32) -> String {
+    if of <= 1 || n == 0 { return String::new(); }
+    format!(
+        "\n\nThis is version {n} of {of} being made of this model, and the best one will be kept. {}",
+        if n == 1 { "Make the most faithful version of the plan." } else { "Make your own design choices (proportions, construction, details, shades) rather than the most obvious ones, while still following the plan." }
+    )
 }
 
 pub fn plan(request: &str) -> String {
@@ -83,29 +109,52 @@ pub fn fix(report: &str) -> String {
     )
 }
 
+/// The reviewer's checklist. Every item must be answered; any failed item means a fix.
+pub const REVIEW_CHECKS: &[(&str, &str)] = &[
+    ("size", "The measured size matches the plan and looks right next to the 1.8 m post."),
+    ("identity", "From every view it reads clearly as what was asked for; the silhouette carries it."),
+    ("grounded", "Nothing floats in the air or sinks into the ground (unless the plan says so)."),
+    ("no_clipping", "No part pokes through another part where it shouldn't."),
+    ("attached", "In EVERY pose, parts that are connected stay connected: ropes, chains, handles, straps and held items follow what they hang from or are held by (a rope must shorten or move with a bucket it holds)."),
+    ("poses", "Each pose looks different from the others where it should, and matches its name."),
+    ("parts", "Every part listed in the plan is present."),
+    ("rig", "Anything that moves in any pose is its own mesh in its own pivot group, not merged into a static mesh."),
+    ("meshes", "Mesh count fits the brief: creatures 7 to 10, props 1 to 3 plus one per moving part, buildings as few as possible."),
+    ("colour", "Muted natural colours, 2 to 4 close shades per material, key markings readable."),
+];
+
 pub fn review_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "verdict": {"type": "string", "enum": ["good", "fix"]},
+            "checks": {"type": "array", "items": {"type": "object", "properties": {
+                "id": {"type": "string", "enum": REVIEW_CHECKS.iter().map(|c| c.0).collect::<Vec<_>>()},
+                "pass": {"type": "boolean"},
+                "note": {"type": "string"}
+            }, "required": ["id", "pass", "note"]}},
             "issues": {"type": "array", "items": {"type": "string"}}
         },
-        "required": ["verdict", "issues"]
+        "required": ["checks", "issues"]
     })
 }
 
-pub fn review(plan: &str, report: &str, has_image: bool) -> String {
-    let look = if has_image {
-        "The image shows four views of the first pose: top-left front, top-right side (from the left, -x), bottom-left back, \
-         bottom-right three-quarter from above. The grey post beside it is 1.8 m tall, a villager's height, for scale. "
+pub fn review(plan: &str, report: &str, image_poses: &[String]) -> String {
+    let look = if image_poses.is_empty() {
+        "No images are available, so judge from the measurements alone, and only fail a check when the numbers show it.".to_string()
     } else {
-        "No image is available, so judge from the measurements alone. "
+        format!(
+            "There is one image per pose, in this order: {}. Each image is a 2x2 grid of the same moment: top-left front, \
+             top-right left side, bottom-left back, bottom-right three-quarter from above. The grey post is 1.8 m tall, a villager's height.",
+            image_poses.join(", ")
+        )
     };
+    let checks: String = REVIEW_CHECKS.iter().map(|(id, what)| format!("- {id}: {what}\n")).collect();
     format!(
-        "Plan:\n{plan}\n\nChecker measurements:\n{report}\n{look}\
-         Review the model against the plan: is the size right, does it read clearly as what was asked, are parts floating, \
-         sunk into the ground, misplaced or missing? Only ask for a fix for real, visible problems. Reply with JSON: \
-         verdict \"good\" or \"fix\", and a list of concrete issues."
+        "Plan:\n{plan}\n\nChecker measurements:\n{report}\n{look}\n\n\
+         You are a strict reviewer. Go through every check below and set pass to true only if you can see it is right, \
+         comparing the poses with each other. Use the 'moved vs the first pose' lists: a part that should move in a pose but is \
+         not listed did not move.\n{checks}\n\
+         For each failed check, add a concrete fix to issues (which part, what is wrong, what it should do). Reply with JSON only."
     )
 }
 

@@ -29,7 +29,8 @@ jobs:
         run: |
           dist/vu-forge.exe --version
           dist/vu-forge.exe init smoke
-          dist/vu-forge.exe -c smoke/forge.toml check smoke/context/examples/tent.js --kind prop
+          dist/vu-forge.exe -c smoke/forge.toml library list
+          dist/vu-forge.exe -c smoke/forge.toml check smoke/library/models/tent.js --kind building
       - uses: actions/upload-artifact@v4
         with:
           name: vu-forge-windows

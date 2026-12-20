@@ -5,6 +5,7 @@ mod checker;
 mod config;
 mod db;
 mod gitops;
+mod library;
 mod ollama;
 mod pipeline;
 mod prompts;
@@ -55,6 +56,24 @@ enum Cmd {
     Show { id: i64 },
     /// Put a flagged request back in the queue
     Retry { id: i64 },
+    /// Revise an existing model with your own notes (from the last run, the out folder, the library, or --file)
+    Revise {
+        /// The model's name, e.g. well
+        name: String,
+        /// What to change, in plain words
+        notes: String,
+        /// Revise this file instead of the stored version
+        #[arg(long)]
+        file: Option<PathBuf>,
+        /// Budget to check against, if vu-forge doesn't know the model: creature, large_creature, prop, building
+        #[arg(long)]
+        kind: Option<String>,
+    },
+    /// The model library the LLM learns from
+    Library {
+        #[command(subcommand)]
+        cmd: LibCmd,
+    },
     /// Run the checker on an existing model file
     Check {
         file: PathBuf,
@@ -70,6 +89,36 @@ enum Cmd {
         /// Save the four rendered views here
         #[arg(long)]
         image: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum LibCmd {
+    /// List the models in the library
+    List,
+    /// Add (or replace) a model file in the library
+    Add {
+        file: PathBuf,
+        /// creature, large_creature, prop or building
+        #[arg(long)]
+        kind: String,
+        /// Extra words to match requests against, comma-separated
+        #[arg(long, default_value = "")]
+        tags: String,
+        /// Keep it in the library but never show it as an example
+        #[arg(long)]
+        no_example: bool,
+        /// Add it even if it fails the checker
+        #[arg(long)]
+        force: bool,
+    },
+    /// Remove a model from the library (by name or file name)
+    Remove { name: String },
+    /// Show which library models would be used as examples for a request
+    Pick {
+        prompt: String,
+        #[arg(long, default_value = "creature")]
+        kind: String,
     },
 }
 
@@ -104,24 +153,13 @@ fn main() -> Result<()> {
             if open_db(&cfg)?.retry(id)? { println!("request {id} is back in the queue"); } else { println!("request {id} has no flagged step"); }
             Ok(())
         }
+        Cmd::Revise { name, notes, file, kind } => revise(&Config::load(&cli.config)?, &name, &notes, file, kind),
+        Cmd::Library { cmd } => library_cmd(&Config::load(&cli.config)?, cmd),
         Cmd::Check { file, name, kind, poses, image } => {
             let cfg = Config::load(&cli.config)?;
-            let code = std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
-            // the prefix the code actually uses: --name, else the first header, matched to its Geos function ignoring case
-            let mut allowed = checker::header_names(&code);
-            let name = match name {
-                Some(n) => n,
-                None => {
-                    let h = allowed.first().cloned().context("no `// ===== MODEL: name` header; pass --name")?;
-                    regex::Regex::new(r"(?m)^function\s+([A-Za-z0-9_]+)Geos\b").unwrap()
-                        .captures_iter(&code).map(|c| c[1].to_string())
-                        .find(|g| g.eq_ignore_ascii_case(&h)).unwrap_or(h)
-                }
-            };
-            for a in allowed.iter_mut() {
-                if a.eq_ignore_ascii_case(&name) { *a = name.clone(); }
-            }
-            if !allowed.contains(&name) { allowed.push(name.clone()); }
+            let mut code = std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
+            if let Some(h) = library::Library::open(&cfg).ok().and_then(|l| l.helpers()) { code = library::expand_helpers(&code, &h); }
+            let (name, allowed) = detect_name(&code, name)?;
             let poses: Vec<String> = match poses {
                 Some(p) => p.split(',').map(|s| s.trim().to_string()).collect(),
                 None => checker::poses_from_header(&code),
@@ -135,15 +173,107 @@ fn main() -> Result<()> {
     }
 }
 
+/// The prefix the code actually uses: the given name, else the first header matched to its Geos function
+/// ignoring case; plus every model prefix the file may declare.
+fn detect_name(code: &str, name: Option<String>) -> Result<(String, Vec<String>)> {
+    let mut allowed = checker::header_names(code);
+    let name = match name {
+        Some(n) => n,
+        None => {
+            let h = allowed.first().cloned().context("no `// ===== MODEL: name` header; pass --name")?;
+            regex::Regex::new(r"(?m)^function\s+([A-Za-z0-9_]+)Geos\b").unwrap()
+                .captures_iter(code).map(|c| c[1].to_string())
+                .find(|g| g.eq_ignore_ascii_case(&h)).unwrap_or(h)
+        }
+    };
+    for a in allowed.iter_mut() {
+        if a.eq_ignore_ascii_case(&name) { *a = name.clone(); }
+    }
+    if !allowed.contains(&name) { allowed.push(name.clone()); }
+    Ok((name, allowed))
+}
+
+fn revise(cfg: &Config, name: &str, notes: &str, file: Option<PathBuf>, kind: Option<String>) -> Result<()> {
+    let db = open_db(cfg)?;
+    let last = db.latest_for_name(name)?.filter(|r| r.code.is_some());
+    let out_file = cfg.path(&cfg.paths.output).join(name).join(format!("{name}.js"));
+    let lib = library::Library::open(cfg).ok();
+    let lib_model = lib.as_ref().and_then(|l| l.models().into_iter().find(|m| m.names.iter().any(|n| n.eq_ignore_ascii_case(name))));
+    let (code, source) = if let Some(f) = &file {
+        (std::fs::read_to_string(f).with_context(|| format!("reading {}", f.display()))?, f.display().to_string())
+    } else if let Some(r) = &last {
+        (r.code.clone().unwrap(), format!("request {}", r.id))
+    } else if out_file.exists() {
+        (std::fs::read_to_string(&out_file)?, out_file.display().to_string())
+    } else if let Some(m) = &lib_model {
+        (m.code.clone(), format!("library/{}", m.entry.file))
+    } else {
+        bail!("no model called {name} found (not in the queue, {}, or the library); pass --file", out_file.display());
+    };
+    let (real, _) = detect_name(&code, None).unwrap_or((name.to_string(), vec![]));
+    let kind = kind.or(last.as_ref().and_then(|r| r.kind.clone())).or(lib_model.as_ref().map(|m| m.entry.kind.clone())).unwrap_or_else(|| "creature".into());
+    let plan = match last.as_ref().and_then(|r| r.plan.clone()) {
+        Some(p) => p,
+        None => serde_json::to_string_pretty(&serde_json::json!({
+            "name": real, "title": real, "kind": kind, "description": library::header_description(&code),
+            "poses": checker::poses_from_header(&code), "parts": [], "notes": "revision of an existing model"
+        }))?,
+    };
+    let id = db.add_revision(notes, &real, &kind, &plan, &code)?;
+    println!("queued revision {id} of {real} (from {source}): {notes}");
+    Ok(())
+}
+
+fn library_cmd(cfg: &Config, cmd: LibCmd) -> Result<()> {
+    let mut lib = library::Library::open(cfg)?;
+    match cmd {
+        LibCmd::List => {
+            for m in lib.models() {
+                println!("{:<22} {:<15} {:>6} chars{}  {}", m.entry.file, m.entry.kind, m.code.len(),
+                    if m.entry.example { "" } else { " (not an example)" }, m.names.join(" + "));
+            }
+            println!("{} models in {}", lib.manifest.model.len(), lib.dir.display());
+        }
+        LibCmd::Add { file, kind, tags, no_example, force } => {
+            if !["creature", "large_creature", "prop", "building"].contains(&kind.as_str()) {
+                bail!("--kind must be creature, large_creature, prop or building");
+            }
+            let code = std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
+            let (name, allowed) = detect_name(&code, None)?;
+            let rep = checker::check_with(cfg, &code, &name, &allowed, &checker::poses_from_header(&code), cfg.budget(&kind), checker::Mode::Full)?;
+            // budget overruns are the model's own business; anything else means it doesn't work
+            let broken: Vec<&String> = rep.errors.iter().filter(|e| !e.contains("budget is")).collect();
+            if !broken.is_empty() && !force {
+                print!("{}", rep.text());
+                bail!("{} failed the checker, so it would be a bad example; fix it or pass --force", file.display());
+            }
+            let tags = tags.split(',').map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect();
+            let f = lib.add(&file, &kind, tags, !no_example)?;
+            println!("added {name} to the library as models/{f}");
+        }
+        LibCmd::Remove { name } => {
+            let file = lib.models().into_iter().find(|m| m.entry.file == name || m.entry.file == format!("{name}.js") || m.names.iter().any(|n| n == &name)).map(|m| m.entry.file);
+            match file {
+                Some(f) if lib.remove(&f)? => println!("removed {f}"),
+                _ => println!("no library model called {name}"),
+            }
+        }
+        LibCmd::Pick { prompt, kind } => {
+            for m in lib.pick_examples(&kind, &prompt, cfg.generation.examples_per_request, cfg.generation.max_example_chars) {
+                println!("{} ({}, {} chars)", m.entry.file, m.entry.kind, m.code.len());
+            }
+        }
+    }
+    Ok(())
+}
+
 fn open_db(cfg: &Config) -> Result<db::Db> { db::Db::open(&cfg.path(&cfg.paths.database)) }
 
 fn init(dir: &Path) -> Result<()> {
-    std::fs::create_dir_all(dir.join("context/examples"))?;
-    let files: [(&str, &str); 4] = [
+    std::fs::create_dir_all(dir.join("context"))?;
+    let files: [(&str, &str); 2] = [
         ("forge.toml", config::DEFAULT_CONFIG),
         ("context/brief.md", include_str!("../context/brief.md")),
-        ("context/examples/tent.js", include_str!("../context/examples/tent.js")),
-        ("context/examples/goblin.js", include_str!("../context/examples/goblin.js")),
     ];
     for (rel, body) in files {
         let p = dir.join(rel);
@@ -151,6 +281,8 @@ fn init(dir: &Path) -> Result<()> {
         std::fs::write(&p, body)?;
         println!("wrote {}", p.display());
     }
+    library::install(&dir.join("library"))?;
+    println!("model library is in {} (existing files kept)", dir.join("library").display());
     println!("next: edit forge.toml if needed, then run `vu-forge doctor`");
     Ok(())
 }
@@ -168,12 +300,20 @@ fn doctor(cfg: &Config) -> Result<()> {
     }
     let chrome = checker::find_chrome(cfg)?;
     println!("chrome: {}", chrome.display());
-    let tent = include_str!("../context/examples/tent.js");
+    let tent = library::BUNDLED.get_file("models/tent.js").and_then(|f| f.contents_utf8()).unwrap_or_default();
     let rep = checker::check(cfg, tent, "tent", &checker::poses_from_header(tent), cfg.budget("prop"), checker::Mode::Full)?;
     println!("checker on the tent example: {}", if rep.ok && rep.image.is_some() { "ok" } else { "FAILED" });
     if !rep.ok { print!("{}", rep.text()); }
     for d in [&cfg.paths.brief].into_iter().chain(cfg.paths.examples.iter()) {
         if !cfg.path(d).exists() { println!("missing context file: {d}"); }
+    }
+    match library::Library::open(cfg) {
+        Ok(l) => println!("library: {} models in {}{}", l.manifest.model.len(), l.dir.display(),
+            if l.helpers().is_some() { ", helpers.js found" } else { ", no helpers.js" }),
+        Err(e) => println!("library: {e:#}"),
+    }
+    if !cfg.paths.examples.is_empty() {
+        println!("note: [paths] examples is set, so the library is not used to pick examples; set `examples = []` to use it");
     }
     Ok(())
 }

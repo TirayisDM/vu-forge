@@ -12,6 +12,8 @@ pub struct Config {
     pub checker: CheckerCfg,
     pub budgets: BTreeMap<String, Budget>,
     pub git: GitCfg,
+    #[serde(default)]
+    pub generation: GenerationCfg,
     /// Folder the config file lives in; relative paths resolve against it.
     #[serde(skip)]
     pub root: PathBuf,
@@ -32,7 +34,11 @@ pub struct OllamaCfg {
 #[derive(Debug, Clone, Deserialize)]
 pub struct PathsCfg {
     pub brief: String,
+    /// Fixed example files; leave empty to pick examples from the library for each request.
+    #[serde(default)]
     pub examples: Vec<String>,
+    #[serde(default = "default_library")]
+    pub library: String,
     pub database: String,
     pub output: String,
 }
@@ -45,6 +51,29 @@ pub struct CheckerCfg {
     pub max_retries: u32,
     pub review_rounds: u32,
     pub lowest_y_tol: f64,
+}
+
+fn default_library() -> String { "library".into() }
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct GenerationCfg {
+    /// Versions of each new model to make; the one with the best review is kept.
+    pub variants: u32,
+    /// Library models shown as examples for each request.
+    pub examples_per_request: usize,
+    /// Upper limit on example code sent with each request, in characters (about 3 per token).
+    pub max_example_chars: usize,
+    /// Poses rendered and shown to the reviewer (the first N in the plan).
+    pub review_poses: usize,
+    /// Let the model write /* @helpers */ instead of its own merge/box/strut helpers.
+    pub use_helpers: bool,
+}
+
+impl Default for GenerationCfg {
+    fn default() -> Self {
+        GenerationCfg { variants: 2, examples_per_request: 2, max_example_chars: 45000, review_poses: 6, use_helpers: true }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -72,6 +101,10 @@ impl Config {
             .ok()
             .and_then(|p| p.parent().map(Path::to_path_buf))
             .unwrap_or_else(|| PathBuf::from("."));
+        // v0.1's default fixed examples: switch to picking from the library instead
+        if cfg.paths.examples == ["context/examples/tent.js", "context/examples/goblin.js"] {
+            cfg.paths.examples.clear();
+        }
         Ok(cfg)
     }
 

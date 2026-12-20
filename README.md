@@ -53,3 +53,9 @@ vu-forge check path\to\model.js --kind creature --image views.png
 ```
 
 The checker accepts files that hold several models, such as the blacksmith and forge file.
+
+## Getting the Windows program without building it
+
+Every push builds `vu-forge.exe` on GitHub. Open the repo's **Actions** tab, pick the latest "Windows build" run, and download **vu-forge-windows** from its Artifacts section. Pushing a tag such as `v0.1.0` also publishes the zip as a Release.
+
+vu-forge runs entirely on your PC. It talks only to Ollama on localhost, to a headless Chrome or Edge that it starts itself, and to git. It does not use Claude or any online service.

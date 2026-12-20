@@ -256,13 +256,28 @@ fn get_settings(state: State<AppState>) -> Res<Value> {
     let path = state.dir()?.join("forge.toml");
     let text = std::fs::read_to_string(&path).map_err(err)?;
     let v: toml::Value = toml::from_str(&text).map_err(err)?;
+    // keys missing from an older forge.toml show the value in effect (the default)
+    let cfg = Config::load(&path).ok();
     let mut form = serde_json::Map::new();
     for (key, _) in FORM {
         let (a, b) = key.split_once('.').unwrap();
-        let val = v.get(a).and_then(|t| t.get(b)).map(|x| serde_json::to_value(x).unwrap_or(Value::Null)).unwrap_or(Value::Null);
+        let val = v.get(a).and_then(|t| t.get(b)).map(|x| serde_json::to_value(x).unwrap_or(Value::Null))
+            .or_else(|| cfg.as_ref().and_then(|c| effective(c, key)))
+            .unwrap_or(Value::Null);
         form.insert(key.to_string(), val);
     }
     Ok(json!({ "path": path.to_string_lossy(), "text": text, "form": form }))
+}
+
+fn effective(c: &Config, key: &str) -> Option<Value> {
+    Some(match key {
+        "ollama.url" => json!(c.ollama.url), "ollama.model" => json!(c.ollama.model), "ollama.fallback_model" => json!(c.ollama.fallback_model),
+        "ollama.num_ctx" => json!(c.ollama.num_ctx), "ollama.think" => serde_json::to_value(&c.ollama.think).ok()?,
+        "generation.variants" => json!(c.generation.variants), "generation.examples_per_request" => json!(c.generation.examples_per_request),
+        "checker.review_rounds" => json!(c.checker.review_rounds), "checker.max_retries" => json!(c.checker.max_retries),
+        "checker.chrome" => json!(c.checker.chrome), "git.enabled" => json!(c.git.enabled), "git.repo" => json!(c.git.repo), "git.push" => json!(c.git.push),
+        _ => return None,
+    })
 }
 
 /// Saves the form fields into forge.toml, keeping its comments and layout.
@@ -275,7 +290,12 @@ fn save_settings_form(form: serde_json::Map<String, Value>, state: State<AppStat
         let (a, b) = key.split_once('.').unwrap();
         let item = match (*kind, v) {
             ("int", Value::Number(n)) => toml_edit::value(n.as_i64().unwrap_or(0)),
-            ("int", Value::String(s)) => toml_edit::value(s.trim().parse::<i64>().map_err(|_| format!("{key} must be a whole number"))?),
+            // an empty number box means "use the default": leave the key out
+            ("int", Value::String(s)) if s.trim().is_empty() => {
+                if let Some(t) = doc.get_mut(a).and_then(|t| t.as_table_like_mut()) { t.remove(b); }
+                continue;
+            }
+            ("int", Value::String(s)) => toml_edit::value(s.trim().parse::<i64>().map_err(|_| format!("{} must be a whole number", label_of(key)))?),
             ("bool", Value::Bool(x)) => toml_edit::value(*x),
             // think may be false/true or a level
             ("str", Value::String(s)) if *key == "ollama.think" && (s == "false" || s == "true") => toml_edit::value(s == "true"),
@@ -292,6 +312,14 @@ fn save_settings_form(form: serde_json::Map<String, Value>, state: State<AppStat
     let text = doc.to_string();
     check_config(&path, &text)?;
     std::fs::write(&path, text).map_err(err)
+}
+
+fn label_of(key: &str) -> &str {
+    match key {
+        "ollama.num_ctx" => "Context size", "generation.variants" => "Versions per model",
+        "generation.examples_per_request" => "Library examples per request", "checker.review_rounds" => "Review and fix rounds",
+        "checker.max_retries" => "Tries per step", _ => key,
+    }
 }
 
 #[tauri::command]

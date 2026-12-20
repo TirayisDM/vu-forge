@@ -99,6 +99,7 @@ impl Config {
         cfg.root = path
             .canonicalize()
             .ok()
+            .map(strip_verbatim)
             .and_then(|p| p.parent().map(Path::to_path_buf))
             .unwrap_or_else(|| PathBuf::from("."));
         // v0.1's default fixed examples: switch to picking from the library instead
@@ -130,5 +131,14 @@ impl Config {
             toml::Value::String(s) => Some(serde_json::Value::String(s.clone())),
             _ => None,
         }
+    }
+}
+
+/// Windows' canonicalize gives `\\?\C:\...` paths, which git and people don't like; drop the prefix.
+pub fn strip_verbatim(p: PathBuf) -> PathBuf {
+    let s = p.to_string_lossy();
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC") => PathBuf::from(rest),
+        _ => p,
     }
 }

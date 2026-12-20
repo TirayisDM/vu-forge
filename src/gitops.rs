@@ -8,7 +8,7 @@ use std::process::Command;
 
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
     let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(dir).args(args);
+    cmd.arg("-C").arg(dir).args(args).env("GIT_TERMINAL_PROMPT", "0");   // never wait on a terminal prompt
     #[cfg(windows)]
     {
         // no console window flashing up when the desktop app runs git
@@ -54,4 +54,42 @@ pub fn commit_model(cfg: &Config, name: &str, files: &Path, prompt: &str, model:
     let _ = git(&repo, &["worktree", "remove", "--force", &wt_s]);
     result?;
     Ok(branch)
+}
+
+/// Setup check for the git step: lines describing what works and what doesn't.
+pub fn doctor(cfg: &Config) -> Vec<String> {
+    let mut out = vec![];
+    if !cfg.git.enabled {
+        out.push("git: off (finished models stay in the out folder)".into());
+        return out;
+    }
+    let repo = cfg.path(&cfg.git.repo);
+    if cfg.git.repo.trim().is_empty() { out.push("git: PROBLEM - commits are on but no repo folder is set".into()); return out; }
+    if !repo.exists() { out.push(format!("git: PROBLEM - repo folder {} does not exist (clone your GitHub repo there)", repo.display())); return out; }
+    match git(&repo, &["rev-parse", "--show-toplevel"]) {
+        Ok(top) => out.push(format!("git: repo ok ({top})")),
+        Err(_) => { out.push(format!("git: PROBLEM - {} is not a git repo (clone your GitHub repo there)", repo.display())); return out; }
+    }
+    match git(&repo, &["rev-parse", "--abbrev-ref", "HEAD"]) {
+        Ok(b) => out.push(format!("git: new branches start from {b}")),
+        Err(_) => out.push("git: PROBLEM - the repo has no commits yet; make a first commit".into()),
+    }
+    let name = git(&repo, &["config", "user.name"]).unwrap_or_default();
+    let email = git(&repo, &["config", "user.email"]).unwrap_or_default();
+    if name.is_empty() || email.is_empty() {
+        out.push("git: PROBLEM - user.name / user.email not set; run: git config --global user.name \"Your Name\" and user.email".into());
+    } else {
+        out.push(format!("git: commits as {name} <{email}>"));
+    }
+    if !cfg.git.push { out.push("git: push is off (branches stay on this PC)".into()); return out; }
+    match git(&repo, &["remote", "get-url", "origin"]) {
+        Ok(u) => out.push(format!("git: remote origin is {u}")),
+        Err(_) => { out.push("git: PROBLEM - push is on but the repo has no remote called origin".into()); return out; }
+    }
+    // a dry-run push of a throwaway branch name: contacts GitHub and checks the credentials, changes nothing
+    match git(&repo, &["push", "--dry-run", "origin", "HEAD:refs/heads/vu-forge-push-check"]) {
+        Ok(_) => out.push("git: push access ok".into()),
+        Err(e) => out.push(format!("git: PROBLEM - can't push to origin: {e}")),
+    }
+    out
 }

@@ -81,15 +81,21 @@ pub fn init(dir: &Path) -> Result<()> {
 
 pub fn doctor(cfg: &Config) -> Result<()> {
     say!("config: {}", cfg.root.display());
-    let llm = ollama::Ollama::connect(cfg)?;
-    say!("ollama: ok, using {} (image input: {}, thinking: {})", llm.model, yes(llm.vision), yes(llm.thinking));
-    if llm.vision {
-        match llm.probe_vision(RED_PNG.to_string()) {
-            Ok(a) => say!("image test: the model says the red square is {:?}{}", a.trim(),
-                if a.to_lowercase().contains("red") { " (works)" } else { " (it did not see red; screenshot reviews may be unreliable)" }),
-            Err(e) => say!("image test failed: {e:#}\n  screenshot reviews will fall back to numbers only"),
+    // every part is checked even if an earlier one fails
+    match ollama::Ollama::connect(cfg) {
+        Ok(llm) => {
+            say!("ollama: ok, using {} (image input: {}, thinking: {})", llm.model, yes(llm.vision), yes(llm.thinking));
+            if llm.vision {
+                match llm.probe_vision(RED_PNG.to_string()) {
+                    Ok(a) => say!("image test: the model says the red square is {:?}{}", a.trim(),
+                        if a.to_lowercase().contains("red") { " (works)" } else { " (it did not see red; screenshot reviews may be unreliable)" }),
+                    Err(e) => say!("image test failed: {e:#}\n  screenshot reviews will fall back to numbers only"),
+                }
+            }
         }
+        Err(e) => say!("ollama: PROBLEM - {e:#}"),
     }
+    for line in crate::gitops::doctor(cfg) { say!("{line}"); }
     let chrome = checker::find_chrome(cfg)?;
     say!("chrome: {}", chrome.display());
     let tent = library::BUNDLED.get_file("models/tent.js").and_then(|f| f.contents_utf8()).unwrap_or_default();

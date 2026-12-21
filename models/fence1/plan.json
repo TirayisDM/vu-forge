@@ -1,0 +1,24 @@
+{
+  "colours": "All colours via col() as per-vertex shades, no textures. Wood: weathered grey-brown oak #8a6f52, #7a6248, #96795a, #6f5a44, posts slightly darker than rails. Grass: muted meadow green #6a8a4a, #5d7f42, #7d9a55, #4f7038, with a darker green/straw mound #7a8a4d at each post base.",
+  "description": "Two-post wooden post-and-rail fence segment with two horizontal rails and grass tufts at each post base.",
+  "kind": "prop",
+  "name": "fence1",
+  "notes": "Assumptions: 8 ft is centre-to-centre post spacing; post is 6 in x 6 in square; rails are 5 in tall x 1.75 in thick; bottom rail bottom edge is 10 in above ground; top rail top edge is 4 in below the top of the post; rail ends embed 0.03 m into each post so no gap is visible. The buried 4 ft of each post is modelled below the origin, so lowest y is intentionally -1.2192 m, not 0. Rails run along x, model faces +z, origin on the ground midway between the posts.",
+  "parts": [
+    {
+      "description": "Single merged rigid geometry containing both posts (full 8 ft length, 4 ft above and 4 ft below ground), both horizontal rails between the posts, and the grass tufts and low mounds at each post base. Posts at x = -1.2192 m and +1.2192 m, 0.1524 m square, tops at y = 1.2192 m, bottoms at y = -1.2192 m. Bottom rail centred at y = 0.3175 m, top rail centred at y = 1.0541 m, both 2.346 m long with ends embedded 0.03 m into the posts. Grass tufts 0.15-0.20 m tall around each post footprint, bases at y = 0.",
+      "moves": false,
+      "name": "woodenFence",
+      "pivot": "none"
+    }
+  ],
+  "poses": [
+    "idle"
+  ],
+  "size_m": {
+    "height": 1.2192,
+    "length": 2.5908,
+    "width": 0.1524
+  },
+  "title": "Wooden fence"
+}

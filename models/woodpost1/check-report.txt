@@ -1,0 +1,4 @@
+CHECK PASSED
+warning: pose "standing": lowest y is -1.22 m (should be within ±0.02)
+meshes (by the group they hang from): body
+pose standing: 1 meshes, 842 triangles, lowest y -1.220 m, size 0.55 x 2.44 x 0.55 m (x, y, z)

@@ -1,0 +1,55 @@
+{
+  "checks": [
+    {
+      "id": "size",
+      "note": "Measured 0.55 x 2.44 x 0.55 m matches the plan's 2.44 m total height; the visible above-ground portion is 1.22 m, correctly shorter than the 1.8 m grey reference post, with the 0.55 m footprint explained by the grass ring around the 0.15 m post.",
+      "pass": true
+    },
+    {
+      "id": "identity",
+      "note": "Reads clearly as a single tapered wooden fence post with a grass ring at the base from front, side, back and three-quarter views.",
+      "pass": true
+    },
+    {
+      "id": "grounded",
+      "note": "Visible base sits at ground level with grass and soil mound at the contact point; the -1.22 m lowest point is the intentional buried half stated in the plan.",
+      "pass": true
+    },
+    {
+      "id": "no_clipping",
+      "note": "No part pokes through another; grass and soil mound sit around, not through, the post.",
+      "pass": true
+    },
+    {
+      "id": "attached",
+      "note": "Single static merged mesh with no moving or trailing parts, so nothing can detach.",
+      "pass": true
+    },
+    {
+      "id": "poses",
+      "note": "Only pose is 'standing', and it stands upright in all views.",
+      "pass": true
+    },
+    {
+      "id": "parts",
+      "note": "Tapered square post, soil mound and grass tuft ring around the base are all present.",
+      "pass": true
+    },
+    {
+      "id": "rig",
+      "note": "No moving parts, correctly merged into one static mesh.",
+      "pass": true
+    },
+    {
+      "id": "meshes",
+      "note": "1 mesh, 842 triangles, within the 1-3 mesh prop budget.",
+      "pass": true
+    },
+    {
+      "id": "colour",
+      "note": "Muted natural wood, grass and soil colours with subtle shade variation.",
+      "pass": true
+    }
+  ],
+  "issues": []
+}

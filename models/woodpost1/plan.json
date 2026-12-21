@@ -1,0 +1,24 @@
+{
+  "colours": "muted natural wood, grass and soil",
+  "description": "A single wooden fence post, half buried, with a small ring of grass at the ground contact point.",
+  "kind": "prop",
+  "name": "woodpost1",
+  "notes": "Square post is rotationally symmetric, so facing +z is nominal. No extra groups and no moving parts. Seed varies wood shade per triangle and grass tuft positions and lean. Lowest y is intentionally -1.22 m for the buried half, an exception to the usual +/-0.01 m rule; the visible above-ground base sits at y = 0.",
+  "parts": [
+    {
+      "description": "One merged geometry: tapered square wooden post with chamfered top, extending 1.22 m above and 1.22 m below ground, a low soil mound at the contact point, and 9-12 grass tufts about 0.20 m tall in a ring around the base.",
+      "moves": false,
+      "name": "fencePost",
+      "pivot": "none"
+    }
+  ],
+  "poses": [
+    "standing"
+  ],
+  "size_m": {
+    "height": 2.44,
+    "length": 2.44,
+    "width": 0.15
+  },
+  "title": "Wooden fence post"
+}

@@ -3,7 +3,7 @@ members = [".", "app"]
 
 [package]
 name = "vu-forge"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2021"
 description = "Overnight model generator for Villagers Unite: plans, writes and checks three.js models with a local LLM via Ollama."
 

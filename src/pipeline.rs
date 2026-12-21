@@ -11,11 +11,13 @@ use crate::checker::{self, Mode, Report};
 use crate::config::Config;
 use crate::db::{Db, Job, Request};
 use crate::library::{self, Library};
-use crate::ollama::{Msg, Ollama};
+use crate::ollama::{self, Msg, Ollama};
 use crate::{gitops, prompts};
 use anyhow::{anyhow, bail, Result};
 use serde_json::Value;
 use std::path::PathBuf;
+
+const CUT_OFF: &str = "CUT OFF:";
 
 pub enum Outcome {
     /// Step finished; the text is kept as the step's output.
@@ -57,7 +59,11 @@ impl<'a> Runner<'a> {
             }
         } else if let Some(lib) = &self.lib {
             let text = format!("{} {}", req.prompt, req.plan.as_deref().unwrap_or(""));
-            for m in lib.pick_examples(req.kind.as_deref().unwrap_or("creature"), &text, self.cfg.generation.examples_per_request, self.cfg.generation.max_example_chars) {
+            // keep examples to about a third of the context (in characters, ~3 a token), so the reply has room;
+            // pick_examples may go 25% over the cap, hence the 4/5
+            let fit = self.cfg.ollama.num_ctx as usize;
+            let cap = self.cfg.generation.max_example_chars.min(fit) * 4 / 5;
+            for m in lib.pick_examples(req.kind.as_deref().unwrap_or("creature"), &text, self.cfg.generation.examples_per_request, cap) {
                 ex.push((m.entry.file.clone(), m.code));
             }
         }
@@ -81,8 +87,14 @@ impl<'a> Runner<'a> {
     fn convo(&self, system: String, prompt: String, job: &Job) -> Vec<Msg> {
         let mut m = vec![Msg::system(system), Msg::user(prompt)];
         if let (Some(err), Some(out)) = (&job.last_error, &job.last_output) {
-            m.push(Msg::assistant(out.clone()));
-            m.push(Msg::user(prompts::fix(err)));
+            if err.starts_with(CUT_OFF) {
+                // resending a cut-off reply would only fill the context again: just ask for a shorter answer
+                m[1].content += "\n\nYour last reply was cut off because it was too long. Keep this one shorter: \
+                                 no explanations outside the code, short comments, and reuse geometry where you can.";
+            } else {
+                m.push(Msg::assistant(out.clone()));
+                m.push(Msg::user(prompts::fix(err)));
+            }
         }
         m
     }
@@ -90,9 +102,22 @@ impl<'a> Runner<'a> {
     fn ask(&self, req: &Request, job: &Job, msgs: &[Msg], format: Option<Value>) -> Result<String> {
         // candidate versions get a little more temperature each, so they differ
         let temp = (req.candidate > 1).then(|| self.cfg.ollama.temperature + 0.15 * (req.candidate - 1) as f32);
+        let sent: usize = msgs.iter().map(|m| ollama::approx_tokens(&m.content)).sum();
+        let ctx = self.cfg.ollama.num_ctx as usize;
+        if sent > ctx * 85 / 100 {
+            return Err(ollama::CutOff(format!(
+                "{CUT_OFF} the request alone is about {sent} tokens, too close to the context size of {ctx}. \
+                 Raise the context size in Settings (49152 fits on 32 GB of VRAM) or lower the examples per request.")).into());
+        }
         let r = self.llm.chat_at(msgs, format, temp)?;
-        crate::say!("    {} replied in {:.0}s ({} tokens)", self.llm.model, r.seconds, r.eval_tokens);
-        self.db.log(req.id, &job.stage, job.attempts + 1, &self.llm.model, r.seconds, r.eval_tokens, true, "reply")?;
+        crate::say!("    {} replied in {:.0}s ({} tokens in, {} out, context {})", self.llm.model, r.seconds, r.prompt_tokens, r.eval_tokens, ctx);
+        self.db.log(req.id, &job.stage, job.attempts + 1, &self.llm.model, r.seconds, r.eval_tokens, !r.cut_off, "reply")?;
+        if r.cut_off {
+            return Err(ollama::CutOff(format!(
+                "{CUT_OFF} the reply stopped after {} tokens because the context ({} tokens, {} of them the request) was full. \
+                 Thinking counts too. Raise the context size in Settings (49152 fits on 32 GB of VRAM), lower the examples per \
+                 request, or set thinking to medium.", r.eval_tokens, ctx, r.prompt_tokens)).into());
+        }
         Ok(r.content)
     }
 
@@ -144,6 +169,17 @@ impl<'a> Runner<'a> {
     // ---------- steps ----------
 
     pub fn run_job(&self, job: &Job) -> Result<Outcome> {
+        match self.run_stage(job) {
+            // a cut-off reply is a failed try (it counts towards being stuck), not an Ollama outage
+            Err(e) => match e.downcast_ref::<ollama::CutOff>() {
+                Some(c) => Ok(Outcome::Retry(c.0.clone(), String::new())),
+                None => Err(e),
+            },
+            ok => ok,
+        }
+    }
+
+    fn run_stage(&self, job: &Job) -> Result<Outcome> {
         let req = self.db.request(job.request_id)?;
         if req.status == "queued" { self.db.set_request(req.id, "status", &"working")?; }
         match job.stage.as_str() {
@@ -222,7 +258,8 @@ impl<'a> Runner<'a> {
         let geos = req.code.clone().unwrap_or_default();
         let prompt = prompts::rig(&plan, &Self::name_of(req), &geos) + &prompts::variant_nudge(req.candidate, self.cfg.generation.variants);
         let reply = self.ask(req, job, &self.convo(self.system(req, false)?, prompt, job), None)?;
-        let Some(code) = prompts::extract_code(&reply) else { return Ok(Outcome::Retry("No ```js code block in the reply.".into(), reply)) };
+        let Some(part) = prompts::extract_code(&reply) else { return Ok(Outcome::Retry("No ```js code block in the reply.".into(), reply)) };
+        let code = assemble(&part, &geos, &Self::name_of(req));
         let rep = self.full_check(req, &code)?;
         crate::say!("    full check: {}", if rep.ok { "passed" } else { "failed" });
         if !rep.ok { return Ok(Outcome::Retry(rep.text(), code)); }
@@ -375,4 +412,19 @@ impl<'a> Runner<'a> {
         crate::say!("    {msg}");
         Ok(Outcome::Done(msg))
     }
+}
+
+/// Puts the rig step's reply together with the geometry step's code: header, constants and Geos, then build and pose.
+/// If the reply already contains the Geos function (the model sent the whole file), it is used as it is.
+fn assemble(part: &str, geos: &str, name: &str) -> String {
+    if part.contains(&format!("function {name}Geos")) { return part.to_string(); }
+    let mut header = String::new();
+    let mut lines = part.lines().peekable();
+    while let Some(l) = lines.peek() {
+        if l.trim_start().starts_with("//") || l.trim().is_empty() { header += l; header += "\n"; lines.next(); } else { break; }
+    }
+    let body: Vec<&str> = lines.collect();
+    // the geometry step's code may carry its own header; drop it so there is one
+    let geos_body: String = geos.lines().skip_while(|l| l.trim_start().starts_with("//") || l.trim().is_empty()).map(|l| format!("{l}\n")).collect();
+    format!("{}{}\n{}\n", header, geos_body.trim_end(), body.join("\n").trim_end())
 }

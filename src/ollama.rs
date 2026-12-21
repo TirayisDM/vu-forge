@@ -25,7 +25,21 @@ pub struct Reply {
     pub content: String,
     pub seconds: f64,
     pub eval_tokens: u64,
+    pub prompt_tokens: u64,
+    /// The reply stopped because the context was full, not because the model finished.
+    pub cut_off: bool,
 }
+
+/// Returned (as an error) when a reply was cut off by the context size; the pipeline turns it into a retry.
+#[derive(Debug)]
+pub struct CutOff(pub String);
+impl std::fmt::Display for CutOff {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str(&self.0) }
+}
+impl std::error::Error for CutOff {}
+
+/// Rough token count for text (code and English run about 3 to 4 characters a token).
+pub fn approx_tokens(s: &str) -> usize { s.len() / 3 }
 
 pub struct Ollama {
     http: reqwest::blocking::Client,
@@ -91,11 +105,10 @@ impl Ollama {
             bail!("Ollama returned {status}: {}", v.get("error").and_then(Value::as_str).unwrap_or("?"));
         }
         let content = v["message"]["content"].as_str().ok_or_else(|| anyhow!("Ollama reply had no message"))?.to_string();
-        Ok(Reply {
-            content,
-            seconds: started.elapsed().as_secs_f64(),
-            eval_tokens: v["eval_count"].as_u64().unwrap_or(0),
-        })
+        let (prompt_tokens, eval_tokens) = (v["prompt_eval_count"].as_u64().unwrap_or(0), v["eval_count"].as_u64().unwrap_or(0));
+        let ctx = self.cfg.ollama.num_ctx as u64;
+        let cut_off = v["done_reason"].as_str() == Some("length") || prompt_tokens + eval_tokens >= ctx.saturating_sub(16);
+        Ok(Reply { content, seconds: started.elapsed().as_secs_f64(), eval_tokens, prompt_tokens, cut_off })
     }
 
     /// Asks the model to describe a tiny test image, to find out whether image input works on this machine.

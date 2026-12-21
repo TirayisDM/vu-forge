@@ -94,11 +94,12 @@ pub fn rig(plan: &str, name: &str, geos_code: &str) -> String {
     let cap = crate::checker::cap_first(name);
     format!(
         "Plan:\n{plan}\n\nThis geometry code passed the checker:\n```js\n{geos_code}\n```\n\n\
-         Step 2 of 2: now send the COMPLETE model file in the delivery format: the `// ===== MODEL: {name} =====` header comment \
-         (with Size, Meshes, Triangles, Pivots, and a `// Poses: a, b, c.` line listing exactly the plan's poses), the constants, \
-         `{name}Geos` (unchanged unless it has to change), `build{cap}(seed)` returning m = {{g, pivots..., seed}} with a THREE.Group \
-         at every joint, every mesh using chickMat with castShadow = true, origin on the ground facing +z, and \
-         `pose{cap}(m, pose, t, dt)` handling every pose. One ```js block."
+         Step 2 of 2: send ONLY these, in one ```js block: the `// ===== MODEL: {name} =====` header comment \
+         (with Size, Meshes, Triangles, Pivots, and a `// Poses: a, b, c.` line listing exactly the plan's poses), then \
+         `build{cap}(seed)` returning m = {{g, pivots..., seed}} with a THREE.Group at every joint, every mesh using chickMat with \
+         castShadow = true, origin on the ground facing +z, and `pose{cap}(m, pose, t, dt)` handling every pose. \
+         Do NOT repeat the constants or `{name}Geos`: vu-forge puts them between your header and your functions. \
+         (Only if the geometry itself must change, send the whole file instead.)"
     )
 }
 

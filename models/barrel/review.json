@@ -1,0 +1,55 @@
+{
+  "checks": [
+    {
+      "id": "size",
+      "note": "Measured 0.24 x 0.99 x 0.24 m matches plan 0.23 x 0.99 x 0.23 m (28 in circumference = 0.226 m diameter, 39 in = 0.99 m) and looks correct against the 1.8 m post.",
+      "pass": true
+    },
+    {
+      "id": "identity",
+      "note": "Reads clearly as a bulged wooden barrel from front, side, back and three-quarter views, with staves and three hoops carrying the silhouette.",
+      "pass": true
+    },
+    {
+      "id": "grounded",
+      "note": "Lowest y is 0.000 m; barrel sits on the ground with no floating or sinking.",
+      "pass": true
+    },
+    {
+      "id": "no_clipping",
+      "note": "Hoops wrap the staves and discs sit inside the stave ring; no part pokes through another in any view.",
+      "pass": true
+    },
+    {
+      "id": "attached",
+      "note": "Single rigid mesh with fixed lid; no ropes, handles or moving parts to detach.",
+      "pass": true
+    },
+    {
+      "id": "poses",
+      "note": "Only pose 'closed' exists and shows a seated lid; no other pose should differ.",
+      "pass": true
+    },
+    {
+      "id": "parts",
+      "note": "Bulged staves, recessed top/bottom discs, and three dark iron hoops at top, bulge and bottom are all present.",
+      "pass": true
+    },
+    {
+      "id": "rig",
+      "note": "No part moves in any pose, so no pivot groups are required and none are missing.",
+      "pass": true
+    },
+    {
+      "id": "meshes",
+      "note": "1 mesh for a static prop, within the 1-3 budget; 1176 triangles is under 3000.",
+      "pass": true
+    },
+    {
+      "id": "colour",
+      "note": "Muted mid-tone browns with per-stave variation and dark iron hoops; markings are readable.",
+      "pass": true
+    }
+  ],
+  "issues": []
+}

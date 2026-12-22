@@ -1,0 +1,55 @@
+{
+  "checks": [
+    {
+      "id": "size",
+      "note": "Height 0.99 m matches plan and is about 55% of the 1.8 m post; 0.25 m overall width is the 0.23 m bulge plus proud hoops and looks correct.",
+      "pass": true
+    },
+    {
+      "id": "identity",
+      "note": "Reads clearly as a wooden barrel from front, side, back and above: vertical staves, slight bulge, three dark hoops and a seated lid.",
+      "pass": true
+    },
+    {
+      "id": "grounded",
+      "note": "Lowest y is 0.000 m and the base sits on the ground in all views, with no floating or sinking.",
+      "pass": true
+    },
+    {
+      "id": "no_clipping",
+      "note": "Hoops wrap the staves without poking through them; staves and lid meet cleanly.",
+      "pass": true
+    },
+    {
+      "id": "attached",
+      "note": "Single rigid mesh with no moving or trailing parts, so nothing can detach.",
+      "pass": true
+    },
+    {
+      "id": "poses",
+      "note": "Only pose is closed, and the lid is seated and fixed as named; no other pose should differ.",
+      "pass": true
+    },
+    {
+      "id": "parts",
+      "note": "Bulged staves, recessed top disc visible from above, and three hoops at top, bulge and bottom are all present.",
+      "pass": true
+    },
+    {
+      "id": "rig",
+      "note": "No moving parts, correctly merged into one static mesh with no pivot needed.",
+      "pass": true
+    },
+    {
+      "id": "meshes",
+      "note": "1 mesh and 1176 triangles, within the 1-3 mesh prop budget.",
+      "pass": true
+    },
+    {
+      "id": "colour",
+      "note": "Muted mid-tone browns with per-stave variation and dark iron hoops; markings are readable.",
+      "pass": true
+    }
+  ],
+  "issues": []
+}

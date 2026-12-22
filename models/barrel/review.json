@@ -1,0 +1,55 @@
+{
+  "checks": [
+    {
+      "id": "size",
+      "note": "Measured 0.24 x 0.99 x 0.24 m vs plan 0.23 x 0.99 x 0.23 m; height is about 55% of the 1.8 m post in all views, matching a 39 in barrel with 28 in maximum circumference.",
+      "pass": true
+    },
+    {
+      "id": "identity",
+      "note": "Reads clearly as a wooden barrel from front, side, back and three-quarter above: vertical staves, slight mid-height bulge, and three dark hoops.",
+      "pass": true
+    },
+    {
+      "id": "grounded",
+      "note": "Lowest y is 0.000 m and the base sits on the ground in every view with no floating or sinking.",
+      "pass": true
+    },
+    {
+      "id": "no_clipping",
+      "note": "Hoops wrap the stave surface and the top disc sits within the rim; no part pokes through another.",
+      "pass": true
+    },
+    {
+      "id": "attached",
+      "note": "Single rigid mesh with no moving parts, so nothing can detach; the only pose is closed.",
+      "pass": true
+    },
+    {
+      "id": "poses",
+      "note": "Only one pose, closed, is defined and shown; it is a static closed barrel as named.",
+      "pass": true
+    },
+    {
+      "id": "parts",
+      "note": "Staves, top disc, and three iron hoops at top, bulge and bottom are all present.",
+      "pass": true
+    },
+    {
+      "id": "rig",
+      "note": "No part moves in any pose, so no pivot groups are required and none are missing.",
+      "pass": true
+    },
+    {
+      "id": "meshes",
+      "note": "1 mesh for a rigid prop, within the 1 to 3 mesh budget.",
+      "pass": true
+    },
+    {
+      "id": "colour",
+      "note": "Muted mid-tone browns with per-stave variation and dark iron hoops; markings are readable.",
+      "pass": true
+    }
+  ],
+  "issues": []
+}

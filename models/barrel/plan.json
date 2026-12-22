@@ -1,0 +1,24 @@
+{
+  "colours": ":{",
+  "description": "Mid-tone browns for staves, with minor per-stave variation",
+  "kind": "prop",
+  "name": "barrel",
+  "notes": "Assumes 28 in circumference is the maximum at the mid-height bulge; ends are slightly smaller. Lid is seated and fixed, so the barrel is one rigid mesh. No moving parts.",
+  "parts": [
+    {
+      "description": "18 bulged wooden staves built from 4 stacked segments each to form the barrel profile, recessed top and bottom discs, and 3 dark iron hoops at the top, bulge and bottom.",
+      "moves": false,
+      "name": "barrel",
+      "pivot": "none"
+    }
+  ],
+  "poses": [
+    "closed"
+  ],
+  "size_m": {
+    "height": 0.99,
+    "length": 0.23,
+    "width": 0.23
+  },
+  "title": "Wooden barrel, 39 in tall, 28 in circumference at the bulge"
+}

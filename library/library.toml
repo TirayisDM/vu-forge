@@ -132,3 +132,28 @@ kind = "creature"
 tags = ["villager", "soldier", "crossbow", "ranged"]
 needs = ["guard.js"]
 example = false     # only works with guard.js loaded first
+
+[[model]]
+file = "cow.js"
+kind = "large_creature"
+tags = ["cow", "cattle", "livestock", "farm", "animal", "quadruped", "dairy", "milk", "graze", "lie"]
+
+[[model]]
+file = "fence.js"
+kind = "prop"
+tags = ["fence", "rails", "posts", "wooden", "paddock", "slope", "ground", "modular", "path"]
+
+# the wall stone is one instanced stone stacked into wall runs, and needs the game's hash3;
+# it doesn't follow the usual model shape, so it is never shown as an example
+[[model]]
+file = "wall-stone.js"
+kind = "prop"
+tags = ["wall", "stone", "dry", "drystone", "boulder", "slate", "fieldstone", "instanced"]
+example = false
+
+# not shown as an example until its rope is fixed (the rope still shows below the raised bucket)
+[[model]]
+file = "well.js"
+kind = "building"
+tags = ["well", "water", "bucket", "rope", "windlass", "crank", "stone", "roof"]
+example = false

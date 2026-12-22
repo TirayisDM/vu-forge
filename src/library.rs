@@ -12,6 +12,9 @@ pub const HELPERS_MARKER: &str = "/* @helpers */";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Manifest {
+    /// Bundled models you removed, so an update never brings them back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed: Vec<String>,
     #[serde(default)]
     pub model: Vec<Entry>,
 }
@@ -121,6 +124,7 @@ impl Library {
         std::fs::create_dir_all(self.dir.join("models"))?;
         std::fs::write(self.dir.join("models").join(&fname), &code)?;
         self.manifest.model.retain(|e| e.file != fname);
+        self.manifest.removed.retain(|f| f != &fname);
         self.manifest.model.push(Entry { file: fname.clone(), kind: kind.to_string(), tags, needs: vec![], example });
         self.save()?;
         Ok(fname)
@@ -132,8 +136,28 @@ impl Library {
         self.manifest.model.retain(|e| e.file != target);
         if self.manifest.model.len() == before { return Ok(false); }
         let _ = std::fs::remove_file(self.dir.join("models").join(&target));
+        if !self.manifest.removed.contains(&target) { self.manifest.removed.push(target); }
         self.save()?;
         Ok(true)
+    }
+
+    /// Adds the models that came with this version of vu-forge and are not in this library yet
+    /// (skipping any you removed). Your own models and edits are left alone. Returns the files added.
+    pub fn update_from_bundled(&mut self) -> Result<Vec<String>> {
+        let Some(mf) = BUNDLED.get_file("library.toml") else { return Ok(vec![]) };
+        let bundled: Manifest = toml::from_str(mf.contents_utf8().unwrap_or_default())?;
+        let mut added = vec![];
+        for e in bundled.model {
+            if self.manifest.model.iter().any(|m| m.file == e.file) || self.manifest.removed.contains(&e.file) { continue; }
+            let Some(code) = BUNDLED.get_file(format!("models/{}", e.file)) else { continue };
+            let p = self.dir.join("models").join(&e.file);
+            std::fs::create_dir_all(self.dir.join("models"))?;
+            if !p.exists() { std::fs::write(&p, code.contents())?; }
+            added.push(e.file.clone());
+            self.manifest.model.push(e);
+        }
+        if !added.is_empty() { self.save()?; }
+        Ok(added)
     }
 
     pub fn helpers(&self) -> Option<String> {
@@ -141,8 +165,18 @@ impl Library {
     }
 }
 
-/// Writes the bundled library into `dir`, keeping any file that already exists there.
+/// Writes the bundled library into `dir`, keeping any file that already exists there. An existing
+/// library is brought up to date with `update_from_bundled` instead, so removed models stay removed.
 pub fn install(dir: &Path) -> Result<()> {
+    if dir.join("library.toml").exists() {
+        if let Some(h) = BUNDLED.get_file("helpers.js") {
+            if !dir.join("helpers.js").exists() { std::fs::write(dir.join("helpers.js"), h.contents())?; }
+        }
+        let manifest = toml::from_str(&std::fs::read_to_string(dir.join("library.toml"))?)?;
+        let added = Library { dir: dir.to_path_buf(), manifest }.update_from_bundled()?;
+        if !added.is_empty() { crate::say!("library: added {} new bundled model(s): {}", added.len(), added.join(", ")); }
+        return Ok(());
+    }
     fn walk(d: &include_dir::Dir, root: &Path) -> Result<()> {
         for f in d.files() {
             let p = root.join(f.path());

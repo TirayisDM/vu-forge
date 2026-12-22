@@ -168,7 +168,9 @@ fn main() -> Result<()> {
 fn library_cmd(cfg: &Config, cmd: LibCmd) -> Result<()> {
     match cmd {
         LibCmd::List => {
-            let lib = library::Library::open(cfg)?;
+            let mut lib = library::Library::open(cfg)?;
+            let added = lib.update_from_bundled()?;
+            if !added.is_empty() { println!("added {} new bundled model(s): {}", added.len(), added.join(", ")); }
             for m in lib.models() {
                 println!("{:<22} {:<15} {:>6} chars{}  {}", m.entry.file, m.entry.kind, m.code.len(),
                     if m.entry.example { "" } else { " (not an example)" }, m.names.join(" + "));

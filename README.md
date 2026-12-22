@@ -70,7 +70,7 @@ vu-forge library pick "a stone well with a bucket" --kind prop     # which examp
 vu-forge library remove well
 ```
 
-`library add` runs the checker first and refuses a model that doesn't work (pass `--force` to add it anyway). Add models once you're happy with them, because they teach every later model. `vu-forge init` adds the bundled library to a folder without touching files that are already there. If you edit `library.toml` by hand, keep it valid TOML.
+`library add` runs the checker first and refuses a model that doesn't work (pass `--force` to add it anyway). Add models once you're happy with them, because they teach every later model. When a new VU Forge comes with new library models, they are added to your library the next time you open the Library page (or run `vu-forge library list`). Your own models and edits are left alone, and a model you removed stays removed. If you edit `library.toml` by hand, keep it valid TOML.
 
 ## Setup on Windows
 

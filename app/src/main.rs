@@ -207,7 +207,13 @@ async fn doctor(state: State<'_, AppState>) -> Res<()> {
 
 #[tauri::command]
 fn library_list(state: State<AppState>) -> Res<Vec<Value>> {
-    let lib = library::Library::open(&state.cfg()?).map_err(errx)?;
+    let mut lib = library::Library::open(&state.cfg()?).map_err(errx)?;
+    // pick up models that came with a newer VU Forge (never ones you removed)
+    match lib.update_from_bundled() {
+        Ok(added) if !added.is_empty() => vu_forge::say!("library: added {} new model(s) that came with this version: {}", added.len(), added.join(", ")),
+        Err(e) => vu_forge::say!("library: could not add the new bundled models: {e:#}"),
+        _ => {}
+    }
     Ok(lib.models().iter().map(|m| json!({
         "file": m.entry.file, "kind": m.entry.kind, "tags": m.entry.tags, "example": m.entry.example,
         "names": m.names, "description": m.description, "chars": m.code.len(),

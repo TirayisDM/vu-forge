@@ -16,9 +16,14 @@ pub fn detect_name(code: &str, name: Option<String>) -> Result<(String, Vec<Stri
         Some(n) => n,
         None => {
             let h = allowed.first().cloned().context("no `// ===== MODEL: name` header; pass --name")?;
-            regex::Regex::new(r"(?m)^function\s+([A-Za-z0-9_]+)Geos\b").unwrap()
-                .captures_iter(code).map(|c| c[1].to_string())
-                .find(|g| g.eq_ignore_ascii_case(&h)).unwrap_or(h)
+            let geos: Vec<String> = regex::Regex::new(r"(?m)^function\s+([A-Za-z0-9_]+)Geos\b").unwrap()
+                .captures_iter(code).map(|c| c[1].to_string()).collect();
+            // a file with a single model may use another word in its header ("bushes" for buildBush)
+            match geos.iter().find(|g| g.eq_ignore_ascii_case(&h)) {
+                Some(g) => g.clone(),
+                None if geos.len() == 1 => geos[0].clone(),
+                None => h,
+            }
         }
     };
     for a in allowed.iter_mut() {
@@ -204,4 +209,19 @@ pub fn library_remove(cfg: &Config, name: &str) -> Result<bool> {
     let mut lib = library::Library::open(cfg)?;
     let file = lib.models().into_iter().find(|m| m.entry.file == name || m.entry.file == format!("{name}.js") || m.names.iter().any(|n| n == name)).map(|m| m.entry.file);
     match file { Some(f) => lib.remove(&f), None => Ok(false) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::detect_name;
+
+    #[test]
+    fn name_comes_from_the_functions() {
+        let one = "// ===== MODEL: bushes =====\nfunction bushGeos(){}\n";
+        assert_eq!(detect_name(one, None).unwrap().0, "bush");
+        let cased = "// ===== MODEL: hidelodge =====\nfunction hideLodgeGeos(){}\nfunction flapGeos(){}\n";
+        assert_eq!(detect_name(cased, None).unwrap().0, "hideLodge");
+        let two = "// ===== MODEL: cart =====\nfunction aGeos(){}\nfunction bGeos(){}\n";
+        assert_eq!(detect_name(two, None).unwrap().0, "cart");
+    }
 }

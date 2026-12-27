@@ -2,3 +2,4 @@ target/
 forge.db*
 out/
 app/gen/
+node_modules/

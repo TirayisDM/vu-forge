@@ -120,12 +120,13 @@ $('start').onclick = async () => { await invoke('start_run', {until:$('until').v
 $('stop').onclick = () => invoke('stop_run');
 
 // ---------- library ----------
+const SOURCES = {game:'from the game', project:'project', both:'project, in the game'};
 async function loadLibrary(){
   const list = await invoke('library_list').catch(fail); if(!list) return;
   $('library').innerHTML = '';
   for(const m of list){
     const d = document.createElement('div'); d.className = 'lib' + (m.file === selectedLib ? ' sel' : '');
-    d.innerHTML = `<div class="top"><b>${esc(m.names.join(' + '))}</b> <span class="badge">${esc(m.kind)}</span>${m.example ? '' : ' <span class="small">(not shown as an example)</span>'}</div>
+    d.innerHTML = `<div class="top"><b>${esc(m.names.join(' + '))}</b> <span class="badge">${esc(m.kind)}</span>${SOURCES[m.source] ? ` <span class="badge">${SOURCES[m.source]}</span>` : ''}${m.example ? '' : ' <span class="small">(not shown as an example)</span>'}</div>
       <div class="d" title="${esc(m.description)}">${esc(m.description)}</div>`;
     d.onclick = () => { selectedLib = m.file; loadLibrary(); libDetail(m.file); };
     $('library').appendChild(d);

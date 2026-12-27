@@ -29,6 +29,9 @@ pub struct Entry {
     pub needs: Vec<String>,
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub example: bool,
+    /// Where it comes from: "game", "project" or "both". Empty for models you added yourself.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
 }
 fn yes() -> bool { true }
 fn is_true(b: &bool) -> bool { *b }
@@ -83,9 +86,12 @@ impl Library {
         }).collect()
     }
 
-    /// One line per model, for the planner: what exists and how big it is.
+    /// One line per model, for the planner: what exists and how big it is. The lines get shorter as the
+    /// library grows, so the whole list stays a small part of the LLM's context.
     pub fn catalogue(&self) -> String {
-        self.models().iter().map(|m| format!("- {} ({}): {}", m.names.join(" + "), m.entry.kind, clip(&m.description, 220))).collect::<Vec<_>>().join("\n")
+        let models = self.models();
+        let room = (12000 / models.len().max(1)).clamp(80, 220);
+        models.iter().map(|m| format!("- {} ({}): {}", m.names.join(" + "), m.entry.kind, brief(&m.description, room))).collect::<Vec<_>>().join("\n")
     }
 
     /// The best examples for a request: same kind first, then most shared words, within a size budget.
@@ -125,7 +131,7 @@ impl Library {
         std::fs::write(self.dir.join("models").join(&fname), &code)?;
         self.manifest.model.retain(|e| e.file != fname);
         self.manifest.removed.retain(|f| f != &fname);
-        self.manifest.model.push(Entry { file: fname.clone(), kind: kind.to_string(), tags, needs: vec![], example });
+        self.manifest.model.push(Entry { file: fname.clone(), kind: kind.to_string(), tags, needs: vec![], example, source: String::new() });
         self.save()?;
         Ok(fname)
     }
@@ -147,7 +153,14 @@ impl Library {
         let Some(mf) = BUNDLED.get_file("library.toml") else { return Ok(vec![]) };
         let bundled: Manifest = toml::from_str(mf.contents_utf8().unwrap_or_default())?;
         let mut added = vec![];
+        let mut labelled = false;
         for e in bundled.model {
+            // libraries from before 0.3.4 have no source on the models that came with vu-forge
+            if let Some(m) = self.manifest.model.iter_mut().find(|m| m.file == e.file && m.source.is_empty()) {
+                let p = self.dir.join("models").join(&m.file);
+                let ours = BUNDLED.get_file(format!("models/{}", e.file)).map(|f| f.contents());
+                if ours.is_some() && std::fs::read(p).ok().as_deref() == ours { m.source = e.source.clone(); labelled = true; }
+            }
             if self.manifest.model.iter().any(|m| m.file == e.file) || self.manifest.removed.contains(&e.file) { continue; }
             let Some(code) = BUNDLED.get_file(format!("models/{}", e.file)) else { continue };
             let p = self.dir.join("models").join(&e.file);
@@ -156,7 +169,7 @@ impl Library {
             added.push(e.file.clone());
             self.manifest.model.push(e);
         }
-        if !added.is_empty() { self.save()?; }
+        if labelled || !added.is_empty() { self.save()?; }
         Ok(added)
     }
 
@@ -218,6 +231,18 @@ fn clip(s: &str, n: usize) -> String {
     if s.chars().count() <= n { s.to_string() } else { s.chars().take(n).collect::<String>() + "…" }
 }
 
+/// A description cut to about `n` characters that keeps its "Size: ..." sentence, which the planner needs.
+fn brief(d: &str, n: usize) -> String {
+    match d.find("Size: ") {
+        Some(at) if d.chars().count() > n => {
+            let size = d[at..].split(". ").next().unwrap_or_default();
+            let size = clip(size, n / 2);
+            format!("{} {}", clip(d[..at].trim_end(), n.saturating_sub(size.chars().count())), size)
+        }
+        _ => clip(d, n),
+    }
+}
+
 const STOP: &[&str] = &["the", "and", "with", "for", "from", "that", "this", "into", "onto", "its", "his", "her", "their", "are", "was", "has", "have", "one", "two", "each", "size", "meshes", "triangles", "about", "like", "made"];
 
 pub fn words(s: &str) -> BTreeSet<String> {
@@ -240,4 +265,34 @@ fn kebab(s: &str) -> String {
         o.extend(c.to_lowercase());
     }
     o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bundled() -> Manifest { toml::from_str(BUNDLED.get_file("library.toml").unwrap().contents_utf8().unwrap()).unwrap() }
+
+    #[test]
+    fn every_bundled_model_is_listed_once_and_its_needs_are_there() {
+        let m = bundled();
+        let files: BTreeSet<&str> = m.model.iter().map(|e| e.file.as_str()).collect();
+        assert_eq!(files.len(), m.model.len(), "a file is listed twice");
+        let on_disk = BUNDLED.get_dir("models").unwrap().files().count();
+        assert_eq!(on_disk, files.len(), "models/ and library.toml disagree");
+        for e in &m.model {
+            let code = BUNDLED.get_file(format!("models/{}", e.file)).unwrap_or_else(|| panic!("{} is missing", e.file)).contents_utf8().unwrap();
+            assert!(!crate::checker::header_names(code).is_empty(), "{} has no header", e.file);
+            assert!(["game", "project", "both"].contains(&e.source.as_str()), "{} has no source", e.file);
+            for n in &e.needs { assert!(files.contains(n.as_str()), "{} needs {n}", e.file); }
+        }
+    }
+
+    #[test]
+    fn brief_keeps_the_size() {
+        let d = format!("{} Size: 7 x 5 m. Meshes: 1.", "A small farmhouse of stone and boards.".repeat(5));
+        let b = brief(&d, 100);
+        assert!(b.ends_with("Size: 7 x 5 m") && b.chars().count() <= 103, "{b}");
+        assert_eq!(brief("A bench. Size: 2 m.", 100), "A bench. Size: 2 m.");
+    }
 }

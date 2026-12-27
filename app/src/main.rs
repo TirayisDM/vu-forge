@@ -215,7 +215,7 @@ fn library_list(state: State<AppState>) -> Res<Vec<Value>> {
         _ => {}
     }
     Ok(lib.models().iter().map(|m| json!({
-        "file": m.entry.file, "kind": m.entry.kind, "tags": m.entry.tags, "example": m.entry.example,
+        "file": m.entry.file, "kind": m.entry.kind, "tags": m.entry.tags, "example": m.entry.example, "source": m.entry.source,
         "names": m.names, "description": m.description, "chars": m.code.len(),
     })).collect())
 }

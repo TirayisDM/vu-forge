@@ -55,10 +55,10 @@ The model is looked up in this order: the last run of that name, then `out/<name
 
 ## The model library
 
-`library/` holds the finished models the LLM learns from. It starts with every model made so far in this project, except the well:
+`library/` is the one place for every finished model: the ones made for this project and the ones built into the game. The LLM learns from the project's models:
 
 - `library/models/*.js`: the model files.
-- `library/library.toml`: one entry per file, with its `kind` (creature, large_creature, prop, building), `tags` (extra words to match requests against) and `example = false` for models that should never be shown.
+- `library/library.toml`: one entry per file, with its `kind` (creature, large_creature, prop, building), `tags` (extra words to match requests against) `example = false` for models that should never be shown to the LLM, `needs` for files that have to be loaded first, and `source`: `game` (copied out of the villagers-united game), `project` (made for this project) or `both` (a project model the game uses unchanged).
 - `library/helpers.js`: shared helpers (merge, box, cyl, strut, slab, shades, tint, M4...). The LLM writes `/* @helpers */` inside its Geos function, and vu-forge pastes this file in its place, so the delivered model stays self-contained. You can edit it; the LLM sees whatever is in it.
 
 For each request, vu-forge shows the LLM the closest library models (`examples_per_request`, default 2). It picks the same kind first, then the models that share the most words with the request, within `max_example_chars`.
@@ -71,6 +71,23 @@ vu-forge library remove well
 ```
 
 `library add` runs the checker first and refuses a model that doesn't work (pass `--force` to add it anyway). Add models once you're happy with them, because they teach every later model. When a new VU Forge comes with new library models, they are added to your library the next time you open the Library page (or run `vu-forge library list`). Your own models and edits are left alone, and a model you removed stays removed. If you edit `library.toml` by hand, keep it valid TOML.
+
+### Models from the game
+
+The game keeps its models inside `src/index.html`. `tools/game-extract` copies them out into library files, using the game's own code word for word, and never writes to the game. Run it again after the game changes:
+
+```
+cd tools/game-extract
+npm install
+node extract.js path\to\villagers-united        # writes library/models/*.js and lists new models in library.toml
+node verify.js path\to\villagers-united         # builds each one inside the real game page too, and compares every corner and colour (needs Playwright)
+```
+
+- `models.js` says which game functions make up each model. A model that is new in the game needs a line there.
+- Library models may only use per-vertex colour, so painted shingles and stone, glass, flames and instanced stones are turned into coloured triangles. That is why the game's buildings are far over the usual triangle budget here.
+- These models have `example = false`: they carry pieces of the game's code, so they would teach the LLM the wrong style.
+- Some models exist twice because the game changed its copy: `sod-cutter.js` against `sod-cutter-game.js` and `sod-patch-game.js`, `untgaroth.js` against `untgaroth-game.js`, and `nyook.js` against `nyook-game.js`.
+- Not included: terrain, water, sky, paths and screen markers, and the lettering on shop signs.
 
 ## Setup on Windows
 

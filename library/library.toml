@@ -269,6 +269,93 @@ example = false
 source = "project"
 
 [[model]]
+file = "work-kit.js"
+kind = "building"
+tags = ["kit", "design", "variation", "season", "masonry", "timber", "roof"]
+example = false
+source = "project"
+
+[[model]]
+file = "windmill-style.js"
+kind = "building"
+tags = ["windmill", "mill", "sails", "design", "variation", "season", "winter"]
+needs = ["windmill.js", "work-kit.js", "dressing.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "water-mill-style.js"
+kind = "building"
+tags = ["water", "mill", "wheel", "design", "variation", "season", "winter"]
+needs = ["water-mill.js", "work-kit.js", "dressing.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "foundry-style.js"
+kind = "building"
+tags = ["foundry", "casting", "furnace", "design", "variation", "season", "winter"]
+needs = ["foundry.js", "work-kit.js", "dressing.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "forge-style.js"
+kind = "building"
+tags = ["forge", "blacksmith", "hearth", "anvil", "design", "variation", "season", "winter"]
+needs = ["blacksmith.js", "work-kit.js", "dressing.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "smithy-style.js"
+kind = "building"
+tags = ["smithy", "blacksmith", "forge", "design", "variation", "season", "winter"]
+needs = ["farmhouse.js", "smithy.js", "work-kit.js", "dressing.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "crane-style.js"
+kind = "building"
+tags = ["crane", "treadwheel", "hoist", "design", "variation", "season", "winter"]
+needs = ["treadwheel-crane.js", "work-kit.js", "dressing.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "well-style.js"
+kind = "prop"
+tags = ["well", "water", "bucket", "design", "variation", "season", "winter"]
+needs = ["well.js", "work-kit.js", "dressing.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "fill-station-style.js"
+kind = "prop"
+tags = ["pump", "water", "filling", "station", "design", "variation", "season", "winter"]
+needs = ["filling-station.js", "work-kit.js", "dressing.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "untgar-mine-style.js"
+kind = "building"
+tags = ["mine", "cliff", "shaft", "tunnel", "untgar", "design", "variation", "season", "winter"]
+needs = ["untgar.js", "untgar-mine.js", "work-kit.js", "dressing.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "work-site-style.js"
+kind = "building"
+tags = ["mine", "pit", "quarry", "sod", "worksite", "design", "variation", "season", "winter"]
+needs = ["pit-mine.js", "mining-zone.js", "sod-worksite.js", "work-kit.js", "dressing.js"]
+example = false
+source = "project"
+
+[[model]]
 file = "water-tender.js"
 kind = "creature"
 tags = ["water", "tender", "bucket", "villager", "worker", "apron"]

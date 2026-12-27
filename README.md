@@ -60,6 +60,7 @@ The model is looked up in this order: the last run of that name, then `out/<name
 - `library/models/*.js`: the model files.
 - `library/library.toml`: one entry per file, with its `kind` (creature, large_creature, prop, building), `tags` (extra words to match requests against) `example = false` for models that should never be shown to the LLM, `needs` for files that have to be loaded first, and `source`: `game` (copied out of the villagers-united game), `project` (made for this project) or `both` (a project model the game uses unchanged).
 - `library/helpers.js`: shared helpers (merge, box, cyl, strut, slab, shades, tint, M4...). The LLM writes `/* @helpers */` inside its Geos function, and vu-forge pastes this file in its place, so the delivered model stays self-contained. You can edit it; the LLM sees whatever is in it.
+- The `*-style.js` files hold four new designs for each of the fourteen work buildings (mills, foundry, forge, smithy, crane, well, filling station, mines, quarry, sod worksite), on the original's footprint and with its working parts. `build<Name>Style(seed, design, season)`: design 0 is the original, 1 to 4 the new ones; season is `'spring'`, `'summer'`, `'autumn'`, `'winter'` or nothing, and `m.setSeason(season)` changes it later. They share `work-kit.js`.
 
 For each request, vu-forge shows the LLM the closest library models (`examples_per_request`, default 2). It picks the same kind first, then the models that share the most words with the request, within `max_example_chars`.
 

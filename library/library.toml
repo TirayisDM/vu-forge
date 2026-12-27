@@ -743,3 +743,117 @@ kind = "building"
 tags = ["mine", "pit", "quarry", "ore", "ramp", "dig"]
 example = false
 source = "game"
+
+# Four new designs of each farm, defence and civic structure, and spring, summer, autumn and winter dressings for them and for the originals.
+
+[[model]]
+file = "structure-kit.js"
+kind = "building"
+tags = ["kit", "stone", "roof", "fence", "seasons", "parts"]
+needs = ["dressing.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "horse-paddock-designs.js"
+kind = "building"
+tags = ["paddock", "fence", "gate", "horse", "stable", "shelter", "farm", "seasons", "variations"]
+needs = ["dressing.js", "structure-kit.js", "horse-paddock.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "sheep-pen-designs.js"
+kind = "building"
+tags = ["pen", "barn", "sheep", "shearing", "gate", "farm", "seasons", "variations"]
+needs = ["dressing.js", "structure-kit.js", "sheep-pen.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "garden-patch-designs.js"
+kind = "building"
+tags = ["garden", "vegetables", "crops", "fence", "farm", "scarecrow", "seasons", "variations"]
+needs = ["dressing.js", "structure-kit.js", "garden-patch.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "graveyard-designs.js"
+kind = "building"
+tags = ["graveyard", "headstone", "lychgate", "obelisk", "shrine", "seasons", "variations"]
+needs = ["dressing.js", "structure-kit.js", "graveyard.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "stone-tower-designs.js"
+kind = "building"
+tags = ["tower", "castle", "bastion", "beacon", "spire", "seasons", "variations"]
+needs = ["dressing.js", "structure-kit.js", "farmhouse.js", "stone-tower.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "stout-tower-designs.js"
+kind = "building"
+tags = ["keep", "tower", "castle", "blockhouse", "battlements", "seasons", "variations"]
+needs = ["dressing.js", "structure-kit.js", "farmhouse.js", "stout-tower.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "watchtower-designs.js"
+kind = "building"
+tags = ["watchtower", "lookout", "bell", "timber", "seasons", "variations"]
+needs = ["dressing.js", "structure-kit.js", "farmhouse.js", "watchtower.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "gate-tower-designs.js"
+kind = "building"
+tags = ["gate", "tower", "gatehouse", "portcullis", "arch", "seasons", "variations"]
+needs = ["dressing.js", "structure-kit.js", "farmhouse.js", "gate-tower.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "castle-wall-designs.js"
+kind = "building"
+tags = ["wall", "castle", "battlements", "palisade", "buttress", "seasons", "variations"]
+needs = ["dressing.js", "structure-kit.js", "castle-wall.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "footbridge-designs.js"
+kind = "building"
+tags = ["bridge", "footbridge", "rope", "packhorse", "covered", "seasons", "variations"]
+needs = ["dressing.js", "structure-kit.js", "footbridge.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "cart-bridge-designs.js"
+kind = "building"
+tags = ["bridge", "cart", "arch", "truss", "covered", "seasons", "variations"]
+needs = ["dressing.js", "structure-kit.js", "cart-bridge.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "fence-designs.js"
+kind = "prop"
+tags = ["fence", "wattle", "picket", "crossbuck", "pole", "seasons", "variations"]
+needs = ["dressing.js", "structure-kit.js", "fence.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "wall-stone-designs.js"
+kind = "prop"
+tags = ["wall", "drystone", "turf", "stile", "coping", "seasons", "variations"]
+needs = ["dressing.js", "structure-kit.js", "wall-stone.js"]
+example = false
+source = "project"

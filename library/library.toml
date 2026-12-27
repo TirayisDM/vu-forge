@@ -303,6 +303,36 @@ example = false
 source = "project"
 
 [[model]]
+file = "house-designs.js"
+kind = "building"
+tags = ["house", "farmhouse", "croft", "cottage", "home", "timber", "log", "thatch", "turf", "variation"]
+example = false
+source = "project"
+
+[[model]]
+file = "camp-designs.js"
+kind = "building"
+tags = ["tent", "yurt", "lodge", "tipi", "canvas", "hide", "camp", "variation"]
+example = false
+source = "project"
+
+[[model]]
+file = "hill-designs.js"
+kind = "building"
+tags = ["nyook", "untgar", "home", "toadstool", "stump", "hillside", "berries", "variation"]
+example = false
+needs = ["untgar-home.js"]
+source = "project"
+
+[[model]]
+file = "home-seasons.js"
+kind = "building"
+tags = ["season", "home", "house", "spring", "summer", "autumn", "winter", "snow"]
+example = false
+needs = ["farmhouse.js", "croft.js", "cottage.js", "water-tender-house.js", "tent.js", "yurt.js", "hide-lodge.js", "nyook-house.js", "untgar-home.js", "dressing.js", "house-designs.js", "camp-designs.js", "hill-designs.js"]
+source = "project"
+
+[[model]]
 file = "chicken.js"
 kind = "creature"
 tags = ["chicken", "hen", "bird", "farm", "poultry"]

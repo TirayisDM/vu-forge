@@ -59,6 +59,7 @@ The model is looked up in this order: the last run of that name, then `out/<name
 
 - `library/models/*.js`: the model files.
 - `library/library.toml`: one entry per file, with its `kind` (creature, large_creature, prop, building), `tags` (extra words to match requests against) `example = false` for models that should never be shown to the LLM, `needs` for files that have to be loaded first, and `source`: `game` (copied out of the villagers-united game), `project` (made for this project) or `both` (a project model the game uses unchanged).
+- `house-designs.js`, `camp-designs.js` and `hill-designs.js` hold four new designs for each of the nine homes, and `home-seasons.js` dresses any home for spring, summer, autumn or winter with `dressing.js`, which works on any finished building.
 - `library/helpers.js`: shared helpers (merge, box, cyl, strut, slab, shades, tint, M4...). The LLM writes `/* @helpers */` inside its Geos function, and vu-forge pastes this file in its place, so the delivered model stays self-contained. You can edit it; the LLM sees whatever is in it.
 
 For each request, vu-forge shows the LLM the closest library models (`examples_per_request`, default 2). It picks the same kind first, then the models that share the most words with the request, within `max_example_chars`.

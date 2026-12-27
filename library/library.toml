@@ -296,6 +296,13 @@ example = false
 source = "project"
 
 [[model]]
+file = "dressing.js"
+kind = "prop"
+tags = ["season", "spring", "summer", "autumn", "winter", "snow", "flowers", "wood pile", "pumpkin", "garland", "leaves", "icicles"]
+example = false
+source = "project"
+
+[[model]]
 file = "chicken.js"
 kind = "creature"
 tags = ["chicken", "hen", "bird", "farm", "poultry"]

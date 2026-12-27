@@ -64,6 +64,55 @@ pub fn revise(cfg: &Config, name: &str, notes: &str, file: Option<PathBuf>, kind
     Ok(())
 }
 
+/// What a `vary` request knows about the model it makes new designs of.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Base {
+    pub name: String,
+    pub file: String,
+    pub description: String,
+    pub plot: checker::Plot,
+    /// width, height, depth in metres
+    pub size: [f64; 3],
+    pub pivots: std::collections::BTreeMap<String, [f64; 3]>,
+    /// The pose the original is shown in
+    pub pose: String,
+    /// False when its file isn't in the library, so it can't be loaded next to the new designs
+    pub in_library: bool,
+}
+
+impl Base {
+    pub fn original(&self) -> Option<crate::kit::Original> {
+        self.in_library.then(|| crate::kit::Original { name: self.name.clone(), file: self.file.clone(), pose: self.pose.clone() })
+    }
+}
+
+/// Queues new designs of a library model on the same ground, each with its seasons.
+pub fn vary(cfg: &Config, name: &str, notes: &str) -> Result<i64> {
+    if !cfg.generation.building_kit { bail!("new designs need the building kit; set building_kit = true in forge.toml"); }
+    let lib = library::Library::open(cfg)?;
+    let Some(m) = lib.models().into_iter().find(|m| m.entry.file == name || m.entry.file == format!("{name}.js") || m.names.iter().any(|n| n.eq_ignore_ascii_case(name))) else {
+        bail!("no library model called {name}; see `vu-forge library list`");
+    };
+    if m.entry.kind.contains("creature") { bail!("{name} is a {}; new designs are for buildings and other structures", m.entry.kind); }
+    if crate::kit::is_family(&m.code) { bail!("{name} already holds several designs; use revise to change them"); }
+    let (real, allowed) = detect_name(&m.code, None)?;
+    let poses: Vec<String> = checker::poses_from_header(&m.code).into_iter().take(1).collect();
+    say!("measuring {real}...");
+    // only its size matters here, not whether it meets today's rules
+    let any = crate::config::Budget { meshes: 100_000, triangles: 100_000_000 };
+    let rep = checker::check_with(cfg, &m.code, &real, &allowed, &poses, any, checker::Mode::Full, &checker::Opts { needs: lib.needs_code(&m.entry.needs)?, ..Default::default() })?;
+    let (Some(plot), Some(first)) = (rep.plot, rep.poses.values().next()) else { bail!("{real} could not be measured: {}", rep.errors.join("; ")) };
+    let r = |v: f64| (v * 20.0).round() / 20.0;           // to 5 cm
+    let plot = checker::Plot { x0: r(plot.x0), x1: r(plot.x1), z0: r(plot.z0), z1: r(plot.z1) };
+    let base = Base { name: real.clone(), file: m.entry.file.clone(), description: m.description.clone(), plot, size: first.size, pivots: rep.pivots.clone(),
+        pose: poses.first().cloned().unwrap_or_else(|| "rest".into()), in_library: true };
+    let notes = notes.trim();
+    let prompt = format!("new designs of the {real}{}", if notes.is_empty() { String::new() } else { format!(": {notes}") });
+    let id = open_db(cfg)?.add_vary(&prompt, &format!("{real}Designs"), &serde_json::to_string(&base)?)?;
+    say!("queued request {id}: {} new design(s) of {real} on its {:.1} x {:.1} m plot", cfg.generation.designs.clamp(1, 8), plot.width(), plot.depth());
+    Ok(id)
+}
+
 pub fn open_db(cfg: &Config) -> Result<db::Db> { db::Db::open(&cfg.path(&cfg.paths.database)) }
 
 pub fn init(dir: &Path) -> Result<()> {
@@ -187,7 +236,9 @@ pub fn library_add(cfg: &Config, file: &Path, kind: &str, tags: &str, example: b
     let mut code = std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
     if let Some(h) = lib.helpers() { code = library::expand_helpers(&code, &h); }
     let (name, allowed) = detect_name(&code, None)?;
-    let rep = checker::check_with(cfg, &code, &name, &allowed, &checker::poses_from_header(&code), cfg.budget(kind), checker::Mode::Full)?;
+    let needs = library::needs_from_header(&code);
+    let rep = checker::check_with(cfg, &code, &name, &allowed, &checker::poses_from_header(&code), cfg.budget(kind), checker::Mode::Full,
+        &checker::Opts { needs: lib.needs_code(&needs)?, ..Default::default() })?;
     // budget overruns are the model's own business; anything else means it doesn't work
     let broken: Vec<&String> = rep.errors.iter().filter(|e| !e.contains("budget is")).collect();
     if !broken.is_empty() && !force {
@@ -198,7 +249,7 @@ pub fn library_add(cfg: &Config, file: &Path, kind: &str, tags: &str, example: b
     // store the expanded code, so library files never depend on helpers.js
     let tmp = std::env::temp_dir().join(format!("vu-forge-add-{}.js", std::process::id()));
     std::fs::write(&tmp, &code)?;
-    let f = lib.add(&tmp, kind, tags, example);
+    let f = lib.add(&tmp, kind, tags, needs, example);
     let _ = std::fs::remove_file(&tmp);
     let f = f?;
     say!("added {name} to the library as models/{f}");

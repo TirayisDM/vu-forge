@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use vu_forge::config::Config;
 use vu_forge::ops::{self, open_db};
-use vu_forge::{checker, library};
+use vu_forge::{checker, kit, library};
 
 #[derive(Parser)]
 #[command(name = "vu-forge", version, about = "Villagers Unite model forge: local-LLM model generation with automatic checks")]
@@ -61,6 +61,27 @@ enum Cmd {
         #[arg(long)]
         kind: Option<String>,
     },
+    /// Check a building design written with the building kit (a file with one `function make(s){...}`)
+    Design {
+        file: PathBuf,
+        /// The plot it must stay on, in metres (default: from the file's `// Plot: 8 x 6` line)
+        #[arg(long)]
+        plot: Option<String>,
+        /// Save the rendered views here
+        #[arg(long)]
+        image: Option<PathBuf>,
+        /// Save the finished model file here
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Queue new designs of a structure in the library, on the same ground and with seasons
+    Vary {
+        /// The library model, e.g. well or horse-paddock
+        name: String,
+        /// Wishes for the new designs, in plain words
+        #[arg(default_value = "")]
+        notes: String,
+    },
     /// The model library the LLM learns from
     Library {
         #[command(subcommand)]
@@ -78,6 +99,9 @@ enum Cmd {
         /// Comma-separated poses (default: from the `// Poses:` header)
         #[arg(long)]
         poses: Option<String>,
+        /// Comma-separated seeds to look at (default 1), e.g. 1,2,3,4 for a model's four designs
+        #[arg(long)]
+        seeds: Option<String>,
         /// Save the four rendered views here
         #[arg(long)]
         image: Option<PathBuf>,
@@ -146,8 +170,25 @@ fn main() -> Result<()> {
             Ok(())
         }
         Cmd::Revise { name, notes, file, kind } => ops::revise(&Config::load(&cli.config)?, &name, &notes, file, kind),
+        Cmd::Vary { name, notes } => { ops::vary(&Config::load(&cli.config)?, &name, &notes)?; Ok(()) }
         Cmd::Library { cmd } => library_cmd(&Config::load(&cli.config)?, cmd),
-        Cmd::Check { file, name, kind, poses, image } => {
+        Cmd::Design { file, plot, image, out } => {
+            let cfg = Config::load(&cli.config)?;
+            let lib = library::Library::open(&cfg)?;
+            let e = kit::parse_example(&std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?);
+            let plot = plot.as_deref().and_then(kit::parse_plot).or(e.plot).context("give the plot as --plot 8x6")?;
+            let code = kit::clean(&e.code).map_err(|m| anyhow::anyhow!(m))?;
+            let d = kit::Design { id: "design".into(), label: e.title.clone(), code: code.clone() };
+            let full = kit::assemble("design", "A building", &[d], plot, None, "");
+            let poses: Vec<String> = kit::POSES.iter().map(|p| p.to_string()).collect();
+            let rep = checker::check_with(&cfg, &full, "design", &["design".into()], &poses, cfg.budget("building"), checker::Mode::Full, &kit::check_opts(&lib, Some(plot), &[e.title], None, &code)?)?;
+            print!("{}", rep.text());
+            if let Some(p) = image { if rep.save_image(&p)? { println!("views saved to {}", p.display()); } }
+            if let Some(p) = out { std::fs::write(&p, &full)?; println!("model saved to {}", p.display()); }
+            if !rep.ok { std::process::exit(1); }
+            Ok(())
+        }
+        Cmd::Check { file, name, kind, poses, seeds, image } => {
             let cfg = Config::load(&cli.config)?;
             let mut code = std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
             if let Some(h) = library::Library::open(&cfg).ok().and_then(|l| l.helpers()) { code = library::expand_helpers(&code, &h); }
@@ -156,7 +197,15 @@ fn main() -> Result<()> {
                 Some(p) => p.split(',').map(|s| s.trim().to_string()).collect(),
                 None => checker::poses_from_header(&code),
             };
-            let rep = checker::check_with(&cfg, &code, &name, &allowed, &poses, cfg.budget(&kind), checker::Mode::Full)?;
+            // files it needs: from its library entry if it has one, else from its header
+            let mut opts = checker::Opts { loose: true, ..Default::default() };
+            if let Ok(lib) = library::Library::open(&cfg) {
+                let file = file.file_name().unwrap_or_default().to_string_lossy();
+                let needs = lib.manifest.model.iter().find(|e| e.file == file).map(|e| e.needs.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| library::needs_from_header(&code));
+                opts.needs = lib.needs_code(&needs)?;
+            }
+            if let Some(s) = seeds { opts.seeds = s.split(',').filter_map(|n| n.trim().parse().ok()).map(|n| (n, format!("seed {n}"))).collect(); }
+            let rep = checker::check_with(&cfg, &code, &name, &allowed, &poses, cfg.budget(&kind), checker::Mode::Full, &opts)?;
             print!("{}", rep.text());
             if let Some(p) = image { if rep.save_image(&p)? { println!("views saved to {}", p.display()); } }
             if !rep.ok { std::process::exit(1); }

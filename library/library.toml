@@ -893,6 +893,14 @@ example = false
 source = "project"
 
 [[model]]
+file = "building-parts.js"
+kind = "building"
+tags = ["kit", "house", "roof", "chimney", "dormer", "porch", "shopfront", "awning", "sign", "parts"]
+needs = ["dressing.js", "structure-kit.js"]
+example = false
+source = "project"
+
+[[model]]
 file = "horse-paddock-designs.js"
 kind = "building"
 tags = ["paddock", "fence", "gate", "horse", "stable", "shelter", "farm", "seasons", "variations"]

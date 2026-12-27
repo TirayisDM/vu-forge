@@ -31,12 +31,14 @@ examples_per_request = 2          # library models shown to the LLM for each req
 max_example_chars = 45000         # cap on example code per request (~15K tokens)
 review_poses = 6                  # poses rendered and shown to the reviewer
 use_helpers = true                # the LLM may write /* @helpers */ and vu-forge pastes in library/helpers.js
+building_kit = true               # write buildings with the building kit: several designs on one plot, each with its seasons
+designs = 4                       # designs of each building (1 to 8)
 
 [budgets]                         # from the model brief
 creature = { meshes = 10, triangles = 1500 }
 large_creature = { meshes = 12, triangles = 3000 }
 prop = { meshes = 4, triangles = 3000 }
-building = { meshes = 8, triangles = 6000 }
+building = { meshes = 12, triangles = 16000 }   # finished buildings: 700 to 10,000 bare, up to 16,000 with their seasonal dressing
 
 [git]
 enabled = false                   # set true once `repo` points at a clone of your GitHub repo

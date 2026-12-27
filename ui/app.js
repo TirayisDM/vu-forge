@@ -5,8 +5,9 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
 
 const STATUS = {queued:'queued', working:'working', flagged:'stuck', done:'ready to review', approved:'approved', rejected:'rejected', cancelled:'cancelled'};
-const STEP = {plan:'planning', geos:'shaping parts', rig:'rigging and poses', review:'reviewing', pick:'picking the best version',
+const STEP = {plan:'planning', design:'designing', gather:'putting the designs together', geos:'shaping parts', rig:'rigging and poses', review:'reviewing', pick:'picking the best version',
               revise:'revising', note:'writing notes', commit:'saving'};
+const part = c => c.label ? `design ${c.candidate}, ${c.label}` : `version ${c.candidate}`;      // a design of a building, or a version of another model
 let selected = null, selectedLib = null, running = false, tab = 'preview';
 
 // ---------- log ----------
@@ -53,7 +54,7 @@ async function refresh(){
       ${step ? `<span class="small">${esc(step)}${r.attempts ? ' (try ' + (r.attempts + 1) + ')' : ''}</span>` : ''}
       <span class="grow"></span>${r.score != null ? `<span class="small">score ${Math.round(r.score)}</span>` : ''}</div>
       <div class="prompt" title="${esc(r.prompt)}">${esc(r.prompt)}</div>` +
-      kids(r.id).map(k => `<div class="sub">version ${k.candidate}: ${esc(STATUS[k.status] || k.status)}${k.step && k.status !== 'done' ? ', ' + esc(STEP[k.step] || k.step) : ''}${k.score != null ? ', score ' + Math.round(k.score) : ''}</div>`).join('');
+      kids(r.id).map(k => `<div class="sub">${esc(part(k))}: ${esc(STATUS[k.status] || k.status)}${k.step && k.status !== 'done' ? ', ' + esc(STEP[k.step] || k.step) : ''}${k.score != null ? ', score ' + Math.round(k.score) : ''}</div>`).join('');
     d.onclick = () => { selected = r.id; refresh(); detail(r.id); };
     $('requests').appendChild(d);
   }
@@ -74,7 +75,7 @@ async function detail(id, keepTab){
   el.innerHTML = `<div class="dhead"><h2>${esc(r.name || 'new model')} <span class="badge b-${r.status}">${esc(STATUS[r.status] || r.status)}</span>
       ${r.score != null ? `<span class="small">review score ${Math.round(r.score)} of 100</span>` : ''}</h2>
       <div class="small">${esc(r.prompt)}</div>
-      ${d.candidates.length ? `<div class="small">Versions: ${d.candidates.map(c => `<a href="#" data-cand="${c.id}">version ${c.candidate}</a> (${esc(STATUS[c.status] || c.status)}${c.score != null ? ', ' + Math.round(c.score) : ''})`).join(' · ')}</div>` : ''}
+      ${d.candidates.length ? `<div class="small">${d.candidates[0].label ? 'Designs' : 'Versions'}: ${d.candidates.map(c => `<a href="#" data-cand="${c.id}">${esc(part(c))}</a> (${esc(STATUS[c.status] || c.status)}${c.score != null ? ', ' + Math.round(c.score) : ''})`).join(' · ')}</div>` : ''}
       <div class="small">Files: <code>${esc(d.folder)}</code></div></div>
     <div class="tabs">${tabs.map(t => `<button data-tab="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
     <div class="tabbody" id="tabbody"></div>
@@ -137,8 +138,15 @@ async function libDetail(file){
   const el = $('lib-detail');
   el.innerHTML = `<div class="dhead"><h2>${esc(m.file)} <span class="badge">${esc(m.kind)}</span></h2><div class="small">${esc(m.description)}</div></div>
     <div class="tabbody" id="lib-body"></div>
-    <div class="actions"><div class="row"><span class="grow"></span><button id="lib-remove" class="danger">Remove from library</button></div></div>`;
+    <div class="actions">${m.vary ? `<div class="row"><input id="vary-notes" class="grow" placeholder="wishes for new designs (optional), e.g. one with a thatched roof">
+      <button id="vary">${esc(m.designs)} new designs on the same ground</button></div>` : ''}
+      <div class="row"><span class="grow"></span><button id="lib-remove" class="danger">Remove from library</button></div></div>`;
   preview($('lib-body'), m.run);
+  if(m.vary) $('vary').onclick = async () => {
+    const b = $('vary'); b.disabled = true;
+    const id = await invoke('vary_model', {file, notes:$('vary-notes').value}).catch(fail);
+    b.disabled = false; if(id){ log('new designs of ' + file + ' queued; press Start to run it'); selected = id; }
+  };
   $('lib-remove').onclick = async () => {
     const b = $('lib-remove');
     if(!b.dataset.sure){ b.dataset.sure = '1'; b.textContent = 'Click again to remove ' + file; return; }
@@ -162,6 +170,7 @@ const FIELDS = [
   ['ollama.model', 'LLM model (as in ollama list)'], ['ollama.fallback_model', 'Fallback model'], ['ollama.url', 'Ollama address'],
   ['ollama.num_ctx', 'Context size (tokens)'], ['ollama.think', 'Thinking (false, low, medium, high)'],
   ['generation.variants', 'Versions per model'], ['generation.examples_per_request', 'Library examples per request'],
+  ['generation.building_kit', 'Make buildings with the building kit'], ['generation.designs', 'Designs per building'],
   ['checker.review_rounds', 'Review and fix rounds'], ['checker.max_retries', 'Tries per step before it is stuck'],
   ['checker.chrome', 'Chrome or Edge path (empty = find it)'],
   ['git.enabled', 'Commit finished models to git'], ['git.repo', 'Git repo folder'], ['git.push', 'Push each branch to GitHub'],

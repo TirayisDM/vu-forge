@@ -3,14 +3,20 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#eef0dc;font:13px system-ui,sans-serif}
 canvas{display:block;width:100%;height:100%;cursor:grab}
-#bar{position:absolute;left:8px;top:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-#bar button,#bar select,#bar input{font:inherit;padding:4px 9px;border:1px solid #9aa07f;border-radius:6px;background:#fbfcf4;cursor:pointer}
+#top{position:absolute;left:8px;top:8px;right:8px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+#bar,#picks{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#picks:empty{display:none}
+#top button,#top select,#top input{pointer-events:auto}
+#picks label{background:#fffd;border-radius:6px;padding:3px 4px 3px 9px;color:#333;pointer-events:auto}
+#picks select{margin-left:6px;max-width:260px}
+#top button,#top select,#top input{font:inherit;padding:4px 9px;border:1px solid #9aa07f;border-radius:6px;background:#fbfcf4;cursor:pointer}
 #bar button.on{background:#4a5e38;color:#fff;border-color:#4a5e38}
 #info{position:absolute;left:8px;bottom:8px;background:#fffd;padding:5px 9px;border-radius:6px;color:#333}
-#err{position:absolute;inset:40px 20px auto 20px;background:#fbe3df;color:#7a1f12;padding:10px;border-radius:6px;white-space:pre-wrap;display:none;font:12px monospace}
+#err{position:absolute;inset:90px 20px auto 20px;background:#fbe3df;color:#7a1f12;padding:10px;border-radius:6px;white-space:pre-wrap;display:none;font:12px monospace}
 </style></head>
-<body><canvas id="c"></canvas><div id="bar"></div><div id="info"></div><div id="err"></div>
+<body><canvas id="c"></canvas><div id="top"><div id="picks"></div><div id="bar"></div></div><div id="info"></div><div id="err"></div>
 <script src="three.min.js"></script>
+<script src="looks.js"></script>
 <script>
 /* Same renderer, colour handling and material as the model kit and the game. */
 const canvas = document.getElementById('c');
@@ -84,7 +90,7 @@ function buildVillagerRef(){
 const ref = buildVillagerRef(); scene.add(ref);
 
 const $ = id => document.getElementById(id), bar = $('bar');
-let M = null, poseFn = null, buildFn = null, poses = [], pose = null, seed = 1, t = 0, yaw = 0.6, pitch = 0.32, dist = 6, target = new THREE.Vector3(0, 1, 0);
+let M = null, poseFn = null, models = [], model = null, choice = {}, poses = [], pose = null, seed = 1, t = 0, yaw = 0.6, pitch = 0.32, dist = 6, target = new THREE.Vector3(0, 1, 0);
 function showError(msg){ const e = $('err'); e.textContent = msg; e.style.display = msg ? 'block' : 'none'; }
 window.addEventListener('error', ev => showError(String(ev.message || ev)));
 const look = n => { try { return (0, eval)(n); } catch(e){ return undefined; } };
@@ -106,7 +112,7 @@ function modelBox(){
 function build(){
   if(M){ scene.remove(M.g); (M.extra || []).forEach(x => scene.remove(x)); }
   try {
-    M = buildFn(seed); scene.add(M.g); (M.extra || []).forEach(x => scene.add(x));
+    M = model.build(seed, choice); poseFn = model.pose(choice); M.night = lightName === 'night'; scene.add(M.g); (M.extra || []).forEach(x => scene.add(x));
     M.g.traverse(o => { if(o.isMesh) o.castShadow = true; });
     // frame it: model box, villager beside its left side
     let t2 = 0; for(let i = 0; i < 60; i++){ poseFn(M, pose, t2, 1/30); t2 += 1/30; }
@@ -118,13 +124,26 @@ function build(){
     dist = span * 2.2;
     Object.assign(sun.shadow.camera, {left:-span*1.5, right:span*1.5, top:span*1.5, bottom:-span*1.5, near:0.5, far:span*14}); sun.shadow.camera.updateProjectionMatrix();
     setLight(lightName); info(); showError('');
-  } catch(e){ showError('This model failed to build: ' + e.message); }
+  } catch(e){ M = null; $('info').textContent = ''; showError('This model failed to build: ' + e.message); }
 }
 function info(){
   let meshes = 0, tris = 0;
   [M.g, ...(M.extra || [])].forEach(r => r.traverseVisible(o => { if(o.isMesh){ meshes++; const ge = o.geometry; tris += (ge.index ? ge.index.count : ge.attributes.position.count)/3 * (o.isInstancedMesh ? o.count : 1); } }));
   const s = modelBox().getSize(new THREE.Vector3());
   $('info').textContent = `${meshes} meshes · ${Math.round(tris)} triangles · ${s.x.toFixed(2)} × ${s.y.toFixed(2)} × ${s.z.toFixed(2)} m · drag to turn, wheel to zoom`;
+}
+// which model of the file, and its design, season, shop...
+function picks(){
+  const row = $('picks'); row.innerHTML = '';
+  const add = (label, options, value, set) => { const l = document.createElement('label'), s = document.createElement('select'); l.textContent = label;
+    options.forEach(([v, text], i) => { const o = document.createElement('option'); o.value = i; o.textContent = text; o.selected = v === value; s.appendChild(o); });
+    s.onchange = () => { set(options[+s.value][0]); refresh(); }; l.appendChild(s); row.appendChild(l); };
+  if(models.length > 1) add('Model', models.map(m => [m, m.title]), model, m => { model = m; choice = {}; });
+  model.choices(choice).forEach(q => add(q.label, q.options, choice[q.key], v => { choice[q.key] = v; }));
+}
+function refresh(){
+  picks(); poses = model.poses(choice); if(!poses.includes(pose)){ pose = poses[0]; t = 0; }
+  ui(); build();
 }
 function ui(){
   bar.innerHTML = '';
@@ -133,16 +152,16 @@ function ui(){
   const s = document.createElement('input'); s.type = 'number'; s.min = 1; s.value = seed; s.title = 'seed (variation)'; s.style.width = '64px';
   s.onchange = () => { seed = +s.value || 1; build(); }; bar.appendChild(s);
   const l = document.createElement('select'); ['day', 'dusk', 'night'].forEach(n => { const o = document.createElement('option'); o.textContent = n; o.selected = n === lightName; l.appendChild(o); });
-  l.onchange = () => setLight(l.value); bar.appendChild(l);
+  l.onchange = () => { setLight(l.value); if(M) M.night = l.value === 'night'; }; bar.appendChild(l);
   const v = document.createElement('button'); v.textContent = 'villager'; v.className = ref.visible ? 'on' : ''; v.onclick = () => { ref.visible = !ref.visible; ui(); }; bar.appendChild(v);
 }
 window.addEventListener('message', ev => {
   const d = ev.data || {}; if(!d.code) return;
-  const sc = document.createElement('script'); sc.textContent = d.code + '\n//# sourceURL=model.js'; document.body.appendChild(sc);
+  const sc = document.createElement('script'); sc.textContent = (d.first || '') + '\n' + d.code + '\n//# sourceURL=model.js'; document.body.appendChild(sc);
   const Name = d.prefix.charAt(0).toUpperCase() + d.prefix.slice(1);
-  buildFn = look('build' + Name); poseFn = look('pose' + Name);
-  if(typeof buildFn !== 'function' || typeof poseFn !== 'function'){ showError('Could not find build' + Name + ' / pose' + Name + ' in this file.'); return; }
-  poses = d.poses && d.poses.length ? d.poses : ['stand']; pose = poses[0]; ui(); build();
+  models = looksOf(d);
+  if(models[0].name === d.prefix && (typeof look('build' + Name) !== 'function' || typeof look('pose' + Name) !== 'function')){ showError('Could not find build' + Name + ' / pose' + Name + ' in this file.'); return; }
+  model = models[0]; refresh();
 });
 
 // orbit: drag to turn, wheel to zoom

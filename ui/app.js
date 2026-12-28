@@ -122,26 +122,42 @@ $('stop').onclick = () => invoke('stop_run');
 
 // ---------- library ----------
 const SOURCES = {game:'from the game', project:'project', both:'project, in the game'};
+let library = [];
 async function loadLibrary(){
   const list = await invoke('library_list').catch(fail); if(!list) return;
+  library = list; drawLibrary();
+}
+// the file with more designs or the seasons of this one, if it is in the library
+const moreOf = file => Object.keys(LOOK_FILES).find(f => LOOK_FILES[f].of.includes(file) && library.some(m => m.file === f));
+function drawLibrary(){
+  const find = $('lib-find').value.toLowerCase().split(/\s+/).filter(Boolean), kind = $('lib-show-kind').value, source = $('lib-show-source').value, designs = $('lib-show-designs').checked;
+  const shown = library.filter(m => {
+    const look = LOOK_FILES[m.file], text = [m.file, m.kind, ...m.names, ...m.tags, m.description, look ? look.say : ''].join(' ').toLowerCase();
+    return find.every(w => text.includes(w)) && (!kind || m.kind.includes(kind)) && (!designs || !!look) &&
+      (!source || (source === 'own' ? !m.source : m.source === source || m.source === 'both')); });
+  $('lib-count').textContent = shown.length === library.length ? `${library.length} model files` : `${shown.length} of ${library.length} model files`;
   $('library').innerHTML = '';
-  for(const m of list){
+  for(const m of shown){
     const d = document.createElement('div'); d.className = 'lib' + (m.file === selectedLib ? ' sel' : '');
-    d.innerHTML = `<div class="top"><b>${esc(m.names.join(' + '))}</b> <span class="badge">${esc(m.kind)}</span>${SOURCES[m.source] ? ` <span class="badge">${SOURCES[m.source]}</span>` : ''}${m.example ? '' : ' <span class="small">(not shown as an example)</span>'}</div>
+    d.innerHTML = `<div class="top"><b>${esc(m.names.join(' + '))}</b> <span class="badge">${esc(m.kind)}</span>${LOOK_FILES[m.file] ? ` <span class="badge b-done">${esc(LOOK_FILES[m.file].say)}</span>` : ''}${SOURCES[m.source] ? ` <span class="badge">${SOURCES[m.source]}</span>` : ''}${m.example ? '' : ' <span class="small">(not shown as an example)</span>'}</div>
       <div class="d" title="${esc(m.description)}">${esc(m.description)}</div>`;
-    d.onclick = () => { selectedLib = m.file; loadLibrary(); libDetail(m.file); };
+    d.onclick = () => openLib(m.file);
     $('library').appendChild(d);
   }
 }
+function openLib(file){ selectedLib = file; drawLibrary(); libDetail(file); }
+for(const id of ['lib-find', 'lib-show-kind', 'lib-show-source', 'lib-show-designs']) $(id).oninput = drawLibrary;
 async function libDetail(file){
   const m = await invoke('library_model', {file}).catch(fail); if(!m) return;
-  const el = $('lib-detail');
-  el.innerHTML = `<div class="dhead"><h2>${esc(m.file)} <span class="badge">${esc(m.kind)}</span></h2><div class="small">${esc(m.description)}</div></div>
+  const el = $('lib-detail'), more = moreOf(file);
+  el.innerHTML = `<div class="dhead"><h2>${esc(m.file)} <span class="badge">${esc(m.kind)}</span></h2><div class="small">${esc(m.description)}</div>
+      ${more ? `<div class="small"><a href="#" id="lib-more">See its other designs and seasons</a> (${esc(more)})</div>` : ''}</div>
     <div class="tabbody" id="lib-body"></div>
     <div class="actions">${m.vary ? `<div class="row"><input id="vary-notes" class="grow" placeholder="wishes for new designs (optional), e.g. one with a thatched roof">
       <button id="vary">${esc(m.designs)} new designs on the same ground</button></div>` : ''}
       <div class="row"><span class="grow"></span><button id="lib-remove" class="danger">Remove from library</button></div></div>`;
   preview($('lib-body'), m.run);
+  if(more) $('lib-more').onclick = ev => { ev.preventDefault(); openLib(more); };
   if(m.vary) $('vary').onclick = async () => {
     const b = $('vary'); b.disabled = true;
     const id = await invoke('vary_model', {file, notes:$('vary-notes').value}).catch(fail);

@@ -155,11 +155,14 @@ impl Library {
         let mut added = vec![];
         let mut labelled = false;
         for e in bundled.model {
-            // libraries from before 0.3.4 have no source on the models that came with vu-forge
-            if let Some(m) = self.manifest.model.iter_mut().find(|m| m.file == e.file && m.source.is_empty()) {
+            // libraries from before 0.3.4 have no source on the models that came with vu-forge, and before 0.5.0 the shop designs didn't list the files they need
+            if let Some(m) = self.manifest.model.iter_mut().find(|m| m.file == e.file && (m.source.is_empty() || (m.needs.is_empty() && !e.needs.is_empty()))) {
                 let p = self.dir.join("models").join(&m.file);
                 let ours = BUNDLED.get_file(format!("models/{}", e.file)).map(|f| f.contents());
-                if ours.is_some() && std::fs::read(p).ok().as_deref() == ours { m.source = e.source.clone(); labelled = true; }
+                if ours.is_some() && std::fs::read(p).ok().as_deref() == ours {
+                    m.source = e.source.clone(); labelled = true;
+                    if m.needs.is_empty() { m.needs = e.needs.clone(); }
+                }
             }
             if self.manifest.model.iter().any(|m| m.file == e.file) || self.manifest.removed.contains(&e.file) { continue; }
             let Some(code) = BUNDLED.get_file(format!("models/{}", e.file)) else { continue };
@@ -325,6 +328,32 @@ mod tests {
             assert!(["game", "project", "both"].contains(&e.source.as_str()), "{} has no source", e.file);
             for n in &e.needs { assert!(files.contains(n.as_str()), "{} needs {n}", e.file); }
         }
+    }
+
+    /// ui/looks.js names library files for the Library page's badges and links.
+    #[test]
+    fn the_files_named_in_looks_js_are_in_the_library() {
+        let files: BTreeSet<String> = bundled().model.into_iter().map(|e| e.file).collect();
+        let js = include_str!("../ui/looks.js");
+        let named: Vec<&str> = regex::Regex::new(r"'([\w-]+\.js)'").unwrap().captures_iter(js).map(|c| c.get(1).unwrap().as_str()).collect();
+        assert!(named.len() > 50);
+        for f in named { assert!(files.contains(f), "looks.js names {f}"); }
+    }
+
+    #[test]
+    fn an_older_library_gets_the_needs_it_lacks() {
+        let dir = std::env::temp_dir().join(format!("vu-forge-needs-{}", std::process::id()));
+        install(&dir).unwrap();
+        let open = || Library { dir: dir.clone(), manifest: toml::from_str(&std::fs::read_to_string(dir.join("library.toml")).unwrap()).unwrap() };
+        let mut lib = open();
+        for f in ["trade-shop.js", "trade-stall.js"] { lib.manifest.model.iter_mut().find(|m| m.file == f).unwrap().needs.clear(); }
+        std::fs::write(dir.join("models/trade-stall.js"), "// changed by hand\n").unwrap();
+        lib.save().unwrap();
+        assert!(open().update_from_bundled().unwrap().is_empty());
+        let needs = |f: &str| open().manifest.model.into_iter().find(|m| m.file == f).unwrap().needs;
+        assert!(needs("trade-shop.js").contains(&"dressing.js".to_string()));
+        assert!(needs("trade-stall.js").is_empty(), "a model you changed is left alone");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

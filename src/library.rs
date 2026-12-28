@@ -97,7 +97,7 @@ impl Library {
     /// The best examples for a request: same kind first, then most shared words, within a size budget.
     pub fn pick_examples(&self, kind: &str, text: &str, count: usize, max_chars: usize) -> Vec<Model> {
         let want = words(text);
-        let mut scored: Vec<(i64, Model)> = self.models().into_iter().filter(|m| m.entry.example).map(|m| {
+        let mut scored: Vec<(i64, Model)> = self.models().into_iter().filter(|m| m.entry.example && m.entry.needs.is_empty()).map(|m| {
             let mut have = words(&m.description);
             have.extend(m.entry.tags.iter().flat_map(|t| words(t)));
             have.extend(m.names.iter().flat_map(|n| words(&split_camel(n))));
@@ -122,7 +122,7 @@ impl Library {
         out
     }
 
-    pub fn add(&mut self, file: &Path, kind: &str, tags: Vec<String>, example: bool) -> Result<String> {
+    pub fn add(&mut self, file: &Path, kind: &str, tags: Vec<String>, needs: Vec<String>, example: bool) -> Result<String> {
         let code = std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
         let names = crate::checker::header_names(&code);
         if names.is_empty() { bail!("{} has no `// ===== MODEL: name =====` header", file.display()); }
@@ -131,7 +131,7 @@ impl Library {
         std::fs::write(self.dir.join("models").join(&fname), &code)?;
         self.manifest.model.retain(|e| e.file != fname);
         self.manifest.removed.retain(|f| f != &fname);
-        self.manifest.model.push(Entry { file: fname.clone(), kind: kind.to_string(), tags, needs: vec![], example, source: String::new() });
+        self.manifest.model.push(Entry { file: fname.clone(), kind: kind.to_string(), tags, needs, example, source: String::new() });
         self.save()?;
         Ok(fname)
     }
@@ -173,6 +173,37 @@ impl Library {
         Ok(added)
     }
 
+    /// A library file's code: from this library, else the copy that came with vu-forge.
+    fn file_code(&self, file: &str) -> Option<String> {
+        std::fs::read_to_string(self.dir.join("models").join(file)).ok()
+            .or_else(|| BUNDLED.get_file(format!("models/{file}")).and_then(|f| f.contents_utf8()).map(String::from))
+    }
+
+    /// Everything the files in `needs` need, then the files themselves, in loading order and each once.
+    pub fn needs_order(&self, needs: &[String]) -> Vec<String> {
+        fn walk(all: &[Entry], bundled: &[Entry], file: &str, out: &mut Vec<String>, open: &mut Vec<String>) {
+            if out.iter().any(|f| f == file) || open.iter().any(|f| f == file) { return; }
+            open.push(file.to_string());
+            if let Some(e) = all.iter().chain(bundled).find(|e| e.file == file) { for n in &e.needs { walk(all, bundled, n, out, open); } }
+            open.pop();
+            out.push(file.to_string());
+        }
+        let bundled: Manifest = BUNDLED.get_file("library.toml").and_then(|f| f.contents_utf8()).and_then(|t| toml::from_str(t).ok()).unwrap_or_default();
+        let (mut out, mut open) = (vec![], vec![]);
+        for n in needs { walk(&self.manifest.model, &bundled.model, n, &mut out, &mut open); }
+        out
+    }
+
+    /// The code of those files, joined, to be loaded before a model that needs them.
+    pub fn needs_code(&self, needs: &[String]) -> Result<String> {
+        let mut s = String::new();
+        for f in self.needs_order(needs) {
+            s += &self.file_code(&f).with_context(|| format!("this model needs {f}, which is not in the library"))?;
+            s += "\n";
+        }
+        Ok(s)
+    }
+
     pub fn helpers(&self) -> Option<String> {
         std::fs::read_to_string(self.dir.join("helpers.js")).ok()
     }
@@ -197,7 +228,8 @@ pub fn install(dir: &Path) -> Result<()> {
             if let Some(parent) = p.parent() { std::fs::create_dir_all(parent)?; }
             std::fs::write(&p, f.contents())?;
         }
-        for sub in d.dirs() { walk(sub, root)?; }
+        // library/kit/ stays inside vu-forge, so its texts are always the ones this version was made with
+        for sub in d.dirs().filter(|s| !s.path().ends_with("kit")) { walk(sub, root)?; }
         Ok(())
     }
     walk(&BUNDLED, dir)
@@ -219,6 +251,13 @@ pub fn expand_helpers(code: &str, helpers: &str) -> String {
         }
     }
     out
+}
+
+/// The files a model says it needs loaded first: "Needs dressing.js, structure-kit.js and fence.js first" in its header.
+pub fn needs_from_header(code: &str) -> Vec<String> {
+    let head: String = code.lines().take_while(|l| l.starts_with("//") || l.trim().is_empty()).map(|l| format!("{l}\n")).collect();
+    let re = regex::Regex::new(r"Needs ((?:[\w-]+\.js(?:, | and )?)+)").unwrap();
+    re.captures(&head).map(|c| regex::Regex::new(r"[\w-]+\.js").unwrap().find_iter(&c[1]).map(|m| m.as_str().to_string()).collect()).unwrap_or_default()
 }
 
 /// The first sentence of the header's description line (line 2 of a delivered model).
@@ -286,6 +325,17 @@ mod tests {
             assert!(["game", "project", "both"].contains(&e.source.as_str()), "{} has no source", e.file);
             for n in &e.needs { assert!(files.contains(n.as_str()), "{} needs {n}", e.file); }
         }
+    }
+
+    #[test]
+    fn needs_are_read_and_ordered() {
+        let code = "// ===== MODEL: x =====\n// A shed. Needs dressing.js, structure-kit.js and fence.js first. Extra groups: none.\nconst X = 1;\n";
+        assert_eq!(needs_from_header(code), ["dressing.js", "structure-kit.js", "fence.js"]);
+        assert!(needs_from_header("// A shed.\nconst a = 'Needs b.js';\n").is_empty());
+        let lib = Library { dir: "nowhere".into(), manifest: Manifest::default() };
+        assert_eq!(lib.needs_order(&["building-parts.js".into()]), ["dressing.js", "structure-kit.js", "building-parts.js"]);
+        assert!(lib.needs_code(&["building-parts.js".into()]).unwrap().contains("const BUILDINGPARTS"));
+        assert!(lib.needs_code(&["no-such.js".into()]).is_err());
     }
 
     #[test]

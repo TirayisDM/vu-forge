@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 use vu_forge::config::Config;
 use vu_forge::db::Request;
-use vu_forge::{checker, library, log, ops};
+use vu_forge::{checker, kit, library, log, ops};
 
 type Res<T> = Result<T, String>;
 fn err(e: impl std::fmt::Display) -> String { e.to_string() }
@@ -64,10 +64,17 @@ fn set_forge_dir(dir: String, state: State<AppState>) -> Res<Value> {
 
 // ---------- queue ----------
 
+/// What a design of a kit building is called; empty for a version of an ordinary model.
+fn design_label(r: &Request) -> Option<String> {
+    let v: Value = serde_json::from_str(r.plan.as_deref()?).ok()?;
+    v.get("kit_design")?;
+    v["design"]["label"].as_str().map(String::from)
+}
+
 fn row(r: &Request, step: &Option<(String, String, i64)>) -> Value {
     json!({
         "id": r.id, "parent_id": r.parent_id, "candidate": r.candidate, "name": r.name, "kind": r.kind,
-        "status": r.status, "prompt": r.prompt, "score": r.score,
+        "status": r.status, "prompt": r.prompt, "score": r.score, "label": design_label(r),
         "step": step.as_ref().map(|s| s.0.clone()), "step_status": step.as_ref().map(|s| s.1.clone()), "attempts": step.as_ref().map(|s| s.2),
     })
 }
@@ -131,14 +138,17 @@ fn png_url(p: &Path) -> Option<String> {
     std::fs::read(p).ok().map(|b| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)))
 }
 
-/// Code ready to run: helpers expanded, plus the prefix and poses the preview needs.
-fn runnable(cfg: &Config, code: &str) -> Value {
-    let code = match library::Library::open(cfg).ok().and_then(|l| l.helpers()) {
+/// Code ready to run: helpers expanded, the files it needs put in front, plus the prefix and poses the preview needs.
+fn runnable(cfg: &Config, code: &str, needs: &[String]) -> Value {
+    let lib = library::Library::open(cfg).ok();
+    let code = match lib.as_ref().and_then(|l| l.helpers()) {
         Some(h) => library::expand_helpers(code, &h),
         None => code.to_string(),
     };
     let prefix = ops::detect_name(&code, None).map(|(n, _)| n).unwrap_or_default();
-    json!({ "code": code, "prefix": prefix, "poses": checker::poses_from_header(&code) })
+    let poses = checker::poses_from_header(&code);
+    let first = if needs.is_empty() { String::new() } else { lib.and_then(|l| l.needs_code(needs).ok()).unwrap_or_default() };
+    json!({ "code": if first.is_empty() { code } else { format!("{first}\n{code}") }, "prefix": prefix, "poses": poses })
 }
 
 #[tauri::command]
@@ -150,11 +160,11 @@ fn request_detail(id: i64, state: State<AppState>) -> Res<Value> {
     let name = r.name.clone().unwrap_or_default();
     let code = read(&d.join(format!("{name}.js"))).or(r.code.clone());
     let cands: Vec<Value> = db.candidates(id).map_err(errx)?.iter()
-        .map(|c| json!({ "id": c.id, "candidate": c.candidate, "status": c.status, "score": c.score })).collect();
+        .map(|c| json!({ "id": c.id, "candidate": c.candidate, "status": c.status, "score": c.score, "label": design_label(c) })).collect();
     Ok(json!({
         "request": row(&r, &None),
         "folder": d.to_string_lossy(),
-        "run": code.as_deref().map(|c| runnable(&cfg, c)),
+        "run": code.as_deref().map(|c| runnable(&cfg, c, &library::needs_from_header(c))),
         "sheet": png_url(&d.join(format!("{name}-views.png"))),
         "note": read(&d.join(format!("{name}-integration-note.md"))),
         "review": read(&d.join("review.json")).and_then(|s| serde_json::from_str::<Value>(&s).ok()),
@@ -226,14 +236,17 @@ fn library_model(file: String, state: State<AppState>) -> Res<Value> {
     let lib = library::Library::open(&cfg).map_err(errx)?;
     let e = lib.manifest.model.iter().find(|e| e.file == file).ok_or("not in the library")?;
     let m = lib.load(e).map_err(errx)?;
-    // a model that needs another file first (crossbow guard needs guard.js) gets it prepended
-    let mut code = String::new();
-    for n in &m.entry.needs {
-        if let Some(dep) = lib.manifest.model.iter().find(|x| &x.file == n) { code += &lib.load(dep).map_err(errx)?.code; code += "\n"; }
-    }
-    let mut run = runnable(&cfg, &m.code);
-    if !code.is_empty() { run["code"] = Value::String(code + run["code"].as_str().unwrap_or("")); }
-    Ok(json!({ "file": m.entry.file, "kind": m.entry.kind, "description": m.description, "run": run }))
+    // a model that needs other files first (crossbow guard needs guard.js) gets them prepended
+    let run = runnable(&cfg, &m.code, &m.entry.needs);
+    let vary = cfg.generation.building_kit && !m.entry.kind.contains("creature") && !kit::is_family(&m.code);
+    Ok(json!({ "file": m.entry.file, "kind": m.entry.kind, "description": m.description, "run": run, "vary": vary, "designs": cfg.generation.designs }))
+}
+
+/// Queues new designs of a library model on the same ground.
+#[tauri::command]
+async fn vary_model(file: String, notes: String, state: State<'_, AppState>) -> Res<i64> {
+    let cfg = state.cfg()?;
+    tauri::async_runtime::spawn_blocking(move || ops::vary(&cfg, &file, &notes).map_err(errx)).await.map_err(err)?
 }
 
 #[tauri::command]
@@ -253,6 +266,7 @@ fn library_remove(file: String, state: State<AppState>) -> Res<bool> {
 const FORM: &[(&str, &str)] = &[
     ("ollama.url", "str"), ("ollama.model", "str"), ("ollama.fallback_model", "str"), ("ollama.num_ctx", "int"),
     ("ollama.think", "str"), ("generation.variants", "int"), ("generation.examples_per_request", "int"),
+    ("generation.building_kit", "bool"), ("generation.designs", "int"),
     ("checker.review_rounds", "int"), ("checker.max_retries", "int"), ("checker.chrome", "str"),
     ("git.enabled", "bool"), ("git.repo", "str"), ("git.push", "bool"),
 ];
@@ -280,6 +294,7 @@ fn effective(c: &Config, key: &str) -> Option<Value> {
         "ollama.url" => json!(c.ollama.url), "ollama.model" => json!(c.ollama.model), "ollama.fallback_model" => json!(c.ollama.fallback_model),
         "ollama.num_ctx" => json!(c.ollama.num_ctx), "ollama.think" => serde_json::to_value(&c.ollama.think).ok()?,
         "generation.variants" => json!(c.generation.variants), "generation.examples_per_request" => json!(c.generation.examples_per_request),
+        "generation.building_kit" => json!(c.generation.building_kit), "generation.designs" => json!(c.generation.designs),
         "checker.review_rounds" => json!(c.checker.review_rounds), "checker.max_retries" => json!(c.checker.max_retries),
         "checker.chrome" => json!(c.checker.chrome), "git.enabled" => json!(c.git.enabled), "git.repo" => json!(c.git.repo), "git.push" => json!(c.git.push),
         _ => return None,
@@ -324,7 +339,7 @@ fn label_of(key: &str) -> &str {
     match key {
         "ollama.num_ctx" => "Context size", "generation.variants" => "Versions per model",
         "generation.examples_per_request" => "Library examples per request", "checker.review_rounds" => "Review and fix rounds",
-        "checker.max_retries" => "Tries per step", _ => key,
+        "checker.max_retries" => "Tries per step", "generation.designs" => "Designs per building", _ => key,
     }
 }
 
@@ -360,7 +375,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_setup, set_forge_dir, list_requests, queue_request, revise_model, retry_request, cancel_request,
             judge_request, request_detail, run_state, start_run, stop_run, doctor,
-            library_list, library_model, library_add, library_remove,
+            library_list, library_model, vary_model, library_add, library_remove,
             get_settings, save_settings_form, save_settings_text
         ])
         .run(tauri::generate_context!())

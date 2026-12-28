@@ -4,7 +4,7 @@ use crate::config::{Budget, Config};
 use anyhow::{anyhow, Context, Result};
 use base64::Engine;
 use regex::Regex;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
@@ -29,6 +29,36 @@ pub struct PoseStats {
     pub moved: Vec<String>,
 }
 
+/// A piece of ground, in the model's own frame (metres; +z is its front).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Plot { pub x0: f64, pub x1: f64, pub z0: f64, pub z1: f64 }
+
+impl Plot {
+    pub fn centred(w: f64, d: f64) -> Self { Plot { x0: -w / 2.0, x1: w / 2.0, z0: -d / 2.0, z1: d / 2.0 } }
+    pub fn width(&self) -> f64 { self.x1 - self.x0 }
+    pub fn depth(&self) -> f64 { self.z1 - self.z0 }
+    pub fn js(&self) -> String { format!("{{x0:{}, x1:{}, z0:{}, z1:{}}}", self.x0, self.x1, self.z0, self.z1) }
+}
+
+/// What to check besides the model's own code. The default checks a self-contained model as it is.
+#[derive(Debug, Clone, Default)]
+pub struct Opts {
+    /// Files loaded before the model (see `Library::needs_code`)
+    pub needs: String,
+    /// Seeds to look at, each with a name for the report; empty = seed 1
+    pub seeds: Vec<(u32, String)>,
+    /// The ground the model must stay on
+    pub plot: Option<Plot>,
+    /// Fewer triangles than this gets a warning
+    pub min_triangles: u32,
+    /// Warn about pieces of the body that hang in the air
+    pub loose: bool,
+    /// How far under the ground the model may reach, instead of the usual setting
+    pub lowest_y_tol: Option<f64>,
+    /// The part of the code the model wrote with the building kit, searched for names the kit doesn't have
+    pub kit_code: String,
+}
+
 #[derive(Debug, Default, Deserialize)]
 pub struct Report {
     pub ok: bool,
@@ -46,6 +76,12 @@ pub struct Report {
     /// data:image/jpeg;base64,... per pose: the four views as a 2x2 grid, for the reviewer
     #[serde(default)]
     pub images: BTreeMap<String, String>,
+    /// The ground the bare model stands on: everything lower than 2 m
+    #[serde(default)]
+    pub plot: Option<Plot>,
+    /// Where the moving groups sit, by name
+    #[serde(default)]
+    pub pivots: BTreeMap<String, [f64; 3]>,
     /// Names of the meshes, from the groups the build returned
     #[serde(default)]
     pub parts: Vec<String>,
@@ -113,6 +149,17 @@ pub fn static_check(code: &str, names: &[String]) -> (Vec<String>, Vec<String>) 
     (errors, warnings)
 }
 
+/// Adds the line of code an error points at (`model.js:12:34`, or `(line 12)` for a syntax error), so the LLM need not count lines.
+fn quote_source(err: &str, code: &str) -> String {
+    let at = Regex::new(r"model\.js:(\d+):(\d+)").unwrap().captures(err).map(|c| (c[1].parse().unwrap_or(0), c[2].parse().unwrap_or(1)))
+        .or_else(|| Regex::new(r"\(line (\d+)\)").unwrap().captures(err).map(|c| (c[1].parse().unwrap_or(0), 1usize)));
+    let Some((line, col)) = at else { return err.to_string() };
+    let Some(text) = code.lines().nth(usize::saturating_sub(line, 1)) else { return err.to_string() };
+    // long lines are cut to the part around the error
+    let part: String = text.chars().skip(col.saturating_sub(70)).take(150).collect();
+    format!("{err}; that is here: `{}`", part.trim())
+}
+
 /// Removes // and /* */ comments so words in comments don't trip the rules (strings are left alone).
 fn strip_comments(code: &str) -> String {
     let re = Regex::new(r#"(?s)/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`"#).unwrap();
@@ -159,21 +206,24 @@ pub fn find_chrome(cfg: &Config) -> Result<PathBuf> {
 }
 
 pub fn check(cfg: &Config, code: &str, name: &str, poses: &[String], budget: Budget, mode: Mode) -> Result<Report> {
-    check_with(cfg, code, name, &[name.to_string()], poses, budget, mode)
+    check_with(cfg, code, name, &[name.to_string()], poses, budget, mode, &Opts::default())
 }
 
 /// Like `check`, but the file may also declare the other model prefixes in `allowed` (files holding several models).
-pub fn check_with(cfg: &Config, code: &str, name: &str, allowed: &[String], poses: &[String], budget: Budget, mode: Mode) -> Result<Report> {
+pub fn check_with(cfg: &Config, code: &str, name: &str, allowed: &[String], poses: &[String], budget: Budget, mode: Mode, opts: &Opts) -> Result<Report> {
     let (s_err, s_warn) = static_check(code, allowed);
     let dir = std::env::temp_dir().join(format!("vu-forge-check-{}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
     std::fs::write(dir.join("harness.html"), HARNESS)?;
     std::fs::write(dir.join("check.js"), CHECK_JS)?;
     if !dir.join("three.min.js").exists() { std::fs::write(dir.join("three.min.js"), THREE_JS)?; }
+    std::fs::write(dir.join("needs.js"), &opts.needs)?;
     std::fs::write(dir.join("model.js"), code)?;
     let cfg_js = json!({
         "name": name, "poses": poses, "mode": if mode == Mode::Geos { "geos" } else { "full" },
-        "maxMeshes": budget.meshes, "renderPoses": cfg.generation.review_poses, "maxTriangles": budget.triangles, "lowestYTol": cfg.checker.lowest_y_tol,
+        "maxMeshes": budget.meshes, "renderPoses": cfg.generation.review_poses, "maxTriangles": budget.triangles, "lowestYTol": opts.lowest_y_tol.unwrap_or(cfg.checker.lowest_y_tol),
+        "seeds": opts.seeds.iter().map(|s| s.0).collect::<Vec<_>>(), "seedNames": opts.seeds.iter().map(|s| s.1.clone()).collect::<Vec<_>>(),
+        "plot": opts.plot, "minTriangles": opts.min_triangles, "loose": opts.loose, "kitCode": strip_comments(&opts.kit_code),
     });
     std::fs::write(dir.join("cfg.js"), format!("window.__CFG = {cfg_js};"))?;
 
@@ -207,8 +257,23 @@ pub fn check_with(cfg: &Config, code: &str, name: &str, allowed: &[String], pose
         std::thread::sleep(Duration::from_millis(200));
     };
     let mut r: Report = serde_json::from_str(&raw).context("reading checker result")?;
+    for e in r.errors.iter_mut() { *e = quote_source(e, code); }
     r.errors.splice(0..0, s_err);
     r.warnings.extend(s_warn);
     r.ok = r.errors.is_empty();
     Ok(r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_quote_the_line_they_point_at() {
+        let code = "const a = 1;\nfunction wellGeos(){ return s.nope(1); }\n";
+        assert!(quote_source("s.nope is not a function at wellGeos (model.js:2:29)", code).ends_with("`function wellGeos(){ return s.nope(1); }`"));
+        assert!(quote_source("Uncaught SyntaxError: x (line 1)", code).ends_with("`const a = 1;`"));
+        assert_eq!(quote_source("no place", code), "no place");
+        assert_eq!(quote_source("late (line 99)", code), "late (line 99)");
+    }
 }

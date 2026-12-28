@@ -6,6 +6,7 @@ pub mod checker;
 pub mod config;
 pub mod db;
 pub mod gitops;
+pub mod kit;
 pub mod library;
 pub mod log;
 pub mod ollama;

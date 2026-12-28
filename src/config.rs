@@ -68,11 +68,15 @@ pub struct GenerationCfg {
     pub review_poses: usize,
     /// Let the model write /* @helpers */ instead of its own merge/box/strut helpers.
     pub use_helpers: bool,
+    /// Write buildings with the building kit: several designs on one plot, with seasons.
+    pub building_kit: bool,
+    /// Designs to make of each building (only with the kit).
+    pub designs: u32,
 }
 
 impl Default for GenerationCfg {
     fn default() -> Self {
-        GenerationCfg { variants: 2, examples_per_request: 2, max_example_chars: 45000, review_poses: 6, use_helpers: true }
+        GenerationCfg { variants: 2, examples_per_request: 2, max_example_chars: 45000, review_poses: 6, use_helpers: true, building_kit: true, designs: 4 }
     }
 }
 
@@ -102,6 +106,10 @@ impl Config {
             .map(strip_verbatim)
             .and_then(|p| p.parent().map(Path::to_path_buf))
             .unwrap_or_else(|| PathBuf::from("."));
+        // the building budget before 0.4 was smaller than most finished buildings
+        if let Some(b) = cfg.budgets.get_mut("building") {
+            if (b.meshes, b.triangles) == (8, 6000) { *b = Budget { meshes: 12, triangles: 16000 }; }
+        }
         // v0.1's default fixed examples: switch to picking from the library instead
         if cfg.paths.examples == ["context/examples/tent.js", "context/examples/goblin.js"] {
             cfg.paths.examples.clear();

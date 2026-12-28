@@ -44,6 +44,38 @@ The queue lives in `forge.db` (SQLite), so you can stop the run with Ctrl-C, or 
 
 Every model ends up in `out/<name>/`: `<name>.js`, `<name>-views.png` (one row per pose), `<name>-integration-note.md`, `plan.json`, `review.json` and `check-report.txt`.
 
+## Buildings: several designs on one plot, with the seasons
+
+Anything people put up that stays where it is (a house, shop, stall, mill, tower, bridge, pen or wall) is made the way the finished buildings in the library were made: four designs on the same plot, each dressed for spring, summer, autumn and winter.
+
+```
+vu-forge queue "a bakery"                                  # four designs of a new building
+vu-forge vary horse-paddock                                # four new designs of a structure in the library, on its own ground
+vu-forge vary well "one with a thatched roof, please"
+```
+
+In the app, open the structure on the **Library** page and press **4 new designs on the same ground**.
+
+| Step | What the model does | What vu-forge checks |
+|---|---|---|
+| plan | Picks the plot and describes the designs: outline, materials, colours, what stands outside. For `vary`, the plot and door place are measured from the original | Exactly as many designs as asked for, a sensible plot |
+| design (one per design) | Writes one short function, `make(s)`, with the building kit | It stays on the plot, isn't too plain for its size, has no loose piece in the air, works in all four seasons, and stays within the budget. A misspelt part or option is answered with the right names |
+| review (one per design) | Compares its pictures with a picture of finished buildings and answers a 10-point checklist | As for other models |
+| gather | | Puts the designs that finished into one file and checks each of them again. A design that got stuck is left out; `vu-forge retry <id>` tries it again and rebuilds the file |
+| note, commit | As for other models | |
+
+The model writes 15 to 40 lines for a design instead of a whole file, because the kit draws the walls, roofs, windows, doors, shopfronts and mill wheels, and vu-forge adds the seasons, the hinges and the build and pose functions. The kit is `structure-kit.js`, `dressing.js` and `building-parts.js` in `library/models/`. What the model is shown is in `library/kit/`: `reference.md` (every part), `examples/` (seven worked designs) and `style.jpg` (the picture of finished buildings). To add an example or change one of these, put your own file at the same place in your forge folder's `library\kit\`; it is used instead of the built-in one. Designs you approve into the library become examples too.
+
+The finished file has `build<Name>(seed, design)` and `pose<Name>(m, pose, t, dt)` with the poses `plain`, `open`, `closed`, `spring`, `summer`, `autumn`, `winter`, and `working` and `still` when something turns. The files it needs first are named in its header.
+
+To try a design by hand:
+
+```
+vu-forge design my-design.js --plot 8x7 --image views.png --out my-model.js
+```
+
+Settings in `[generation]`: `building_kit = false` goes back to writing buildings from nothing, and `designs` is the number of designs. `variants` does not apply to buildings made with the kit.
+
 ## Revising a model with your own notes
 
 ```
@@ -59,7 +91,9 @@ The model is looked up in this order: the last run of that name, then `out/<name
 
 - `library/models/*.js`: the model files.
 - `library/library.toml`: one entry per file, with its `kind` (creature, large_creature, prop, building), `tags` (extra words to match requests against) `example = false` for models that should never be shown to the LLM, `needs` for files that have to be loaded first, and `source`: `game` (copied out of the villagers-united game), `project` (made for this project) or `both` (a project model the game uses unchanged).
+- `house-designs.js`, `camp-designs.js` and `hill-designs.js` hold four new designs for each of the nine homes, and `home-seasons.js` dresses any home for spring, summer, autumn or winter with `dressing.js`, which works on any finished building.
 - `library/helpers.js`: shared helpers (merge, box, cyl, strut, slab, shades, tint, M4...). The LLM writes `/* @helpers */` inside its Geos function, and vu-forge pastes this file in its place, so the delivered model stays self-contained. You can edit it; the LLM sees whatever is in it.
+- The `*-style.js` files hold four new designs for each of the fourteen work buildings (mills, foundry, forge, smithy, crane, well, filling station, mines, quarry, sod worksite), on the original's footprint and with its working parts. `build<Name>Style(seed, design, season)`: design 0 is the original, 1 to 4 the new ones; season is `'spring'`, `'summer'`, `'autumn'`, `'winter'` or nothing, and `m.setSeason(season)` changes it later. They share `work-kit.js`.
 
 For each request, vu-forge shows the LLM the closest library models (`examples_per_request`, default 2). It picks the same kind first, then the models that share the most words with the request, within `max_example_chars`.
 
@@ -107,7 +141,7 @@ node verify.js path\to\villagers-united         # builds each one inside the rea
 - `think = "high"` turns on reasoning for models that support it. Set it to `false` for faster, less careful runs.
 - `[paths] examples`: leave it as `[]` to pick from the library. Listing files there fixes the examples for every request.
 - `[generation]`: `variants`, `examples_per_request`, `max_example_chars`, `review_poses` (poses rendered for the reviewer) and `use_helpers`.
-- `[budgets]` come from the brief. `kind` is chosen by the model in the plan step.
+- `[budgets]` come from the brief, except for buildings: 12 meshes and 16,000 triangles, measured on the finished library buildings with their winter dressing. A forge.toml that still has the old 8 and 6,000 is read as the new values. `kind` is chosen by the model in the plan step.
 - All prompts are in `src/prompts.rs`.
 
 ## Checking models you already have
@@ -116,7 +150,7 @@ node verify.js path\to\villagers-united         # builds each one inside the rea
 vu-forge check path\to\model.js --kind creature --image views.png
 ```
 
-The checker accepts files that hold several models, such as the blacksmith and forge file, and expands `/* @helpers */`. `--image` saves one row of views per pose.
+The checker accepts files that hold several models, such as the blacksmith and forge file, and expands `/* @helpers */`. `--image` saves one row of views per pose, and `--seeds` names the seeds to build. Files named as needed first in a model's header are loaded from the library.
 
 ## Getting the Windows program without building it
 

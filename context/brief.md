@@ -61,7 +61,7 @@ Measured from what is already in the game:
 
 - **Creatures and people:** aim for 7–10 meshes and under 1,500 triangles; a large animal may go to about 3,000.
 - **Props and vehicles:** merge into 1–3 meshes (more only for parts that move), under 3,000 triangles.
-- **Buildings:** merge each building into as few meshes as possible. Older buildings in the game were not merged and use around 100 meshes each; don't copy that.
+- **Buildings:** merge each building into as few meshes as possible. Older buildings in the game were not merged and use around 100 meshes each; don't copy that. A house-sized building has 2,000 to 10,000 triangles bare and stays under 16,000 with its winter dressing; at most 12 meshes, door and snow included.
 
 Every mesh is a draw call, and the game's distance fading counts meshes, so mesh count matters more than triangles.
 

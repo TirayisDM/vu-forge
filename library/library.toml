@@ -198,6 +198,19 @@ tags = ["bird", "owl", "wings", "feathers", "flying", "barn"]
 source = "project"
 
 [[model]]
+file = "beaver.js"
+kind = "creature"
+tags = ["beaver", "animal", "quadruped", "tail", "fur", "swim", "dive", "water", "gnaw", "wildlife"]
+source = "project"
+
+[[model]]
+file = "beaver-works.js"
+kind = "prop"
+tags = ["beaver", "dam", "lodge", "tree", "stump", "gnawed", "sticks", "mud", "pond", "stream"]
+example = false
+source = "project"
+
+[[model]]
 file = "bench.js"
 kind = "prop"
 tags = ["bench", "seat", "wood", "plank", "bonfire"]

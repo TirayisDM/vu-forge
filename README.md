@@ -11,7 +11,7 @@ Most people should use the app; it does everything below without a command line.
 3. **Settings** → check the model name matches `ollama list`, then **Check setup**.
 4. **Queue**: describe a model, **Add to queue**, then **Start** (optionally set a time to stop starting new work, for overnight runs). Progress shows live; **Stop** finishes the current step and stops.
 5. Click a model to see it: **Preview** (3D, drag to turn, wheel to zoom, a button per pose, seeds, day/dusk/night, the villager for scale), **All poses**, **Review** (the 10-point checklist), **Notes**, **Plan**, **Code**, **Problems**. Then **Approve and add to library**, **Reject**, or type what should change and press **Revise**.
-6. **Library**: preview every model the LLM learns from, add a model file, or remove one.
+6. **Library**: every finished model of the project and the game. Search by name or word, or show only one kind, one source, or the files with several designs. In the preview, pick the **design**, the **season**, and whatever else the file offers (which shop, which home, which figure, which ore); a file that holds several models has a **Model** list. A model with more designs elsewhere links to them. You can also add a model file, remove one, or queue new designs of a building on its own plot.
 
 The app and the command line share the same folder and can be used side by side.
 
@@ -91,6 +91,8 @@ The model is looked up in this order: the last run of that name, then `out/<name
 
 - `library/models/*.js`: the model files.
 - `library/library.toml`: one entry per file, with its `kind` (creature, large_creature, prop, building), `tags` (extra words to match requests against) `example = false` for models that should never be shown to the LLM, `needs` for files that have to be loaded first, and `source`: `game` (copied out of the villagers-united game), `project` (made for this project) or `both` (a project model the game uses unchanged).
+- `*-designs.js` and `*-style.js`: four new designs of a structure on the original's plot, with the seasons. `trade-shop.js` and `trade-stall.js` do the same for the shops and the market stall, and `pit-mine-crates.js` is the open pit with its ore in the Unt'gar mines' crates.
+- `ui/looks.js` tells the app what can be picked for each file. Structure families and work building styles describe themselves; any other file with something to choose needs a line there.
 - `house-designs.js`, `camp-designs.js` and `hill-designs.js` hold four new designs for each of the nine homes, and `home-seasons.js` dresses any home for spring, summer, autumn or winter with `dressing.js`, which works on any finished building.
 - `library/helpers.js`: shared helpers (merge, box, cyl, strut, slab, shades, tint, M4...). The LLM writes `/* @helpers */` inside its Geos function, and vu-forge pastes this file in its place, so the delivered model stays self-contained. You can edit it; the LLM sees whatever is in it.
 - The `*-style.js` files hold four new designs for each of the fourteen work buildings (mills, foundry, forge, smithy, crane, well, filling station, mines, quarry, sod worksite), on the original's footprint and with its working parts. `build<Name>Style(seed, design, season)`: design 0 is the original, 1 to 4 the new ones; season is `'spring'`, `'summer'`, `'autumn'`, `'winter'` or nothing, and `m.setSeason(season)` changes it later. They share `work-kit.js`.

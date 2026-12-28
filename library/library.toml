@@ -403,6 +403,7 @@ file = "trade-shop.js"
 kind = "building"
 tags = ["shop", "butcher", "jeweller", "armory", "dairy", "poultry", "store", "variation", "trade", "sign", "village"]
 example = false
+needs = ["farmhouse.js", "shop.js", "village-shop.js", "dressing.js"]
 source = "project"
 
 [[model]]
@@ -410,6 +411,7 @@ file = "trade-stall.js"
 kind = "building"
 tags = ["stall", "market", "handcart", "booth", "thatch", "canopy", "counter", "variation", "trade"]
 example = false
+needs = ["market-stall.js", "dressing.js"]
 source = "project"
 
 [[model]]

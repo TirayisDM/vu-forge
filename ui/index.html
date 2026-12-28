@@ -45,7 +45,16 @@
     <div class="split">
       <div class="left">
         <div class="card">
-          <b>Add a model file to the library</b>
+          <input id="lib-find" type="search" style="width:100%" placeholder="Find a model, e.g. windmill, winter, shop">
+          <div class="row">
+            <select id="lib-show-kind" class="grow"><option value="">All kinds</option><option value="building">Buildings</option><option value="creature">People and animals</option><option value="prop">Props</option></select>
+            <select id="lib-show-source" class="grow"><option value="">From anywhere</option><option value="project">Made for the project</option><option value="game">From the game</option><option value="own">Added by you</option></select>
+            <label class="small"><input id="lib-show-designs" type="checkbox"> with designs</label>
+          </div>
+          <div id="lib-count" class="small" style="margin-top:8px"></div>
+        </div>
+        <div class="card">
+          <details><summary>Add a model file to the library</summary>
           <p class="small">The library is what the LLM learns from: for each request it is shown the closest models. Only add models you're happy with. Approving a finished model in the queue adds it too.</p>
           <div class="row"><input id="lib-path" class="grow" placeholder="path to a .js model file"><button id="lib-browse">Browse…</button></div>
           <div class="row">
@@ -54,6 +63,7 @@
             <button id="lib-add" class="primary">Add</button>
           </div>
           <p id="lib-msg" class="msg"></p>
+          </details>
         </div>
         <div id="library"></div>
       </div>
@@ -77,5 +87,6 @@
 </main>
 
 <footer id="logbox"><div class="loghead"><b>Activity</b><button id="log-clear" class="small">Clear</button></div><pre id="log"></pre></footer>
+<script src="looks.js"></script>
 <script src="app.js"></script>
 </body></html>

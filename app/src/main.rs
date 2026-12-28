@@ -138,7 +138,7 @@ fn png_url(p: &Path) -> Option<String> {
     std::fs::read(p).ok().map(|b| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)))
 }
 
-/// Code ready to run: helpers expanded, the files it needs put in front, plus the prefix and poses the preview needs.
+/// Code ready to run: helpers expanded, the files it needs (`first`), plus the models in it and their poses for the preview.
 fn runnable(cfg: &Config, code: &str, needs: &[String]) -> Value {
     let lib = library::Library::open(cfg).ok();
     let code = match lib.as_ref().and_then(|l| l.helpers()) {
@@ -148,7 +148,8 @@ fn runnable(cfg: &Config, code: &str, needs: &[String]) -> Value {
     let prefix = ops::detect_name(&code, None).map(|(n, _)| n).unwrap_or_default();
     let poses = checker::poses_from_header(&code);
     let first = if needs.is_empty() { String::new() } else { lib.and_then(|l| l.needs_code(needs).ok()).unwrap_or_default() };
-    json!({ "code": if first.is_empty() { code } else { format!("{first}\n{code}") }, "prefix": prefix, "poses": poses })
+    let models: Vec<Value> = checker::models_from_header(&code).into_iter().map(|(name, poses)| json!({ "name": name, "poses": poses })).collect();
+    json!({ "code": code, "first": first, "prefix": prefix, "poses": poses, "models": models })
 }
 
 #[tauri::command]

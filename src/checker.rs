@@ -179,17 +179,27 @@ pub fn cap_first(s: &str) -> String {
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
-/// Reads `// Poses: a, b, c.` from the model's header comment.
+/// Reads `// Poses: a, b, c.` from the model's header comment, also when it follows another sentence on the line.
+/// Notes in brackets are left out, and so are the words around a list ("and the attacks, all two-handed: chop").
 pub fn poses_from_header(code: &str) -> Vec<String> {
-    let re = Regex::new(r"(?m)^//\s*Poses:\s*([^\n]*)").unwrap();
-    re.captures(code)
-        .map(|c| {
-            let line = c[1].split('.').next().unwrap_or("");
-            line.split(',').map(|p| p.trim().split_whitespace().next().unwrap_or("").to_string())
-                .filter(|p| !p.is_empty() && p.chars().all(|ch| ch.is_alphanumeric() || ch == '_' || ch == '-'))
-                .collect()
-        })
-        .unwrap_or_default()
+    let re = Regex::new(r"(?m)^//(?:[^\n]*\.)?\s*Poses:\s*([^\n]*)").unwrap();
+    let Some(c) = re.captures(code) else { return vec![] };
+    let mut depth = 0;
+    let line: String = c[1].chars().filter(|ch| match ch {
+        '(' => { depth += 1; false }
+        ')' => { depth -= 1; false }
+        _ => depth <= 0,
+    }).collect();
+    line.split('.').next().unwrap_or("").split([',', ';'])
+        .map(|p| p.rsplit(':').next().unwrap_or("").split_whitespace().find(|w| *w != "and").unwrap_or("").to_string())
+        .filter(|p| !p.is_empty() && !["the", "all", "any"].contains(&p.as_str()) && p.chars().all(|ch| ch.is_alphanumeric() || ch == '_' || ch == '-'))
+        .collect()
+}
+
+/// Every model in a file with its own poses, in the order they stand there.
+pub fn models_from_header(code: &str) -> Vec<(String, Vec<String>)> {
+    code.split("// ===== MODEL:").skip(1)
+        .filter_map(|part| Some((header_names(&format!("// ===== MODEL:{part}")).into_iter().next()?, poses_from_header(part)))).collect()
 }
 
 pub fn find_chrome(cfg: &Config) -> Result<PathBuf> {
@@ -275,5 +285,27 @@ mod tests {
         assert!(quote_source("Uncaught SyntaxError: x (line 1)", code).ends_with("`const a = 1;`"));
         assert_eq!(quote_source("no place", code), "no place");
         assert_eq!(quote_source("late (line 99)", code), "late (line 99)");
+    }
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::*;
+
+    #[test]
+    fn poses_leave_out_notes() {
+        let of = |s: &str| poses_from_header(&format!("// Poses: {s}\n"));
+        assert_eq!(of("rest, state (set m.load, 0 to 1), half (no ore yet, so no crates), and spring, winter (iron). Extra groups: none."), ["rest", "state", "half", "spring", "winter"]);
+        assert_eq!(of("stand, dead for everyone; dig (digger); state (bursts from m.feed(), m.quench()), cold."), ["stand", "dead", "dig", "state", "cold"]);
+        assert_eq!(of("walk, ready, and the attacks, all two-handed: chop (overhead), sweep, dead."), ["walk", "ready", "chop", "sweep", "dead"]);
+        assert_eq!(poses_from_header("// Pivots: none (nothing moves). Poses: rest, build.\n"), ["rest", "build"]);
+        assert!(of("").is_empty() && of("any pose of the home.").is_empty());
+    }
+
+    #[test]
+    fn every_model_of_a_file_has_its_own_poses() {
+        let code = "// ===== MODEL: smith =====\n// Poses: stand, walk.\nconst A = 1;\n// ===== MODEL: forge =====\n// Poses: burning, cold.\n";
+        let m = models_from_header(code);
+        assert_eq!(m, [("smith".to_string(), vec!["stand".to_string(), "walk".into()]), ("forge".to_string(), vec!["burning".to_string(), "cold".into()])]);
     }
 }

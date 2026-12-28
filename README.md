@@ -94,6 +94,7 @@ The model is looked up in this order: the last run of that name, then `out/<name
 - `house-designs.js`, `camp-designs.js` and `hill-designs.js` hold four new designs for each of the nine homes, and `home-seasons.js` dresses any home for spring, summer, autumn or winter with `dressing.js`, which works on any finished building.
 - `library/helpers.js`: shared helpers (merge, box, cyl, strut, slab, shades, tint, M4...). The LLM writes `/* @helpers */` inside its Geos function, and vu-forge pastes this file in its place, so the delivered model stays self-contained. You can edit it; the LLM sees whatever is in it.
 - The `*-style.js` files hold four new designs for each of the fourteen work buildings (mills, foundry, forge, smithy, crane, well, filling station, mines, quarry, sod worksite), on the original's footprint and with its working parts. `build<Name>Style(seed, design, season)`: design 0 is the original, 1 to 4 the new ones; season is `'spring'`, `'summer'`, `'autumn'`, `'winter'` or nothing, and `m.setSeason(season)` changes it later. They share `work-kit.js`.
+- `pit-mine-crates.js` is the game's pit mine, in any of those designs and seasons, with its ore in the same crates as the Unt'gar mines instead of a loose pile. `pit-mine.js` stays the game's exact copy. `ore-crate.js` is one such crate on its own, for a wagon.
 
 For each request, vu-forge shows the LLM the closest library models (`examples_per_request`, default 2). It picks the same kind first, then the models that share the most words with the request, within `max_example_chars`.
 

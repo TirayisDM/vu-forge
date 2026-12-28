@@ -356,6 +356,22 @@ example = false
 source = "project"
 
 [[model]]
+file = "ore-crate.js"
+kind = "prop"
+tags = ["crate", "ore", "box", "coal", "iron", "copper", "silver", "gold", "cargo", "mine"]
+needs = ["untgar.js", "untgar-mine.js"]
+example = false
+source = "project"
+
+[[model]]
+file = "pit-mine-crates.js"
+kind = "building"
+tags = ["mine", "pit", "ore", "crates", "ramp", "design", "variation", "season", "winter"]
+needs = ["untgar.js", "untgar-mine.js", "ore-crate.js", "pit-mine.js", "mining-zone.js", "sod-worksite.js", "work-kit.js", "dressing.js", "work-site-style.js"]
+example = false
+source = "project"
+
+[[model]]
 file = "water-tender.js"
 kind = "creature"
 tags = ["water", "tender", "bucket", "villager", "worker", "apron"]

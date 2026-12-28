@@ -1,0 +1,7 @@
+{
+  "name": "game-extract",
+  "private": true,
+  "description": "Copies the models out of the villagers-united game into the VU Forge library",
+  "scripts": { "extract": "node extract.js", "verify": "node verify.js" },
+  "dependencies": { "acorn": "^8.11.0", "eslint-scope": "^8.0.0" }
+}

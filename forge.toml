@@ -12,7 +12,8 @@ timeout_secs = 1800               # a single step may take a long time on a 30B 
 
 [paths]
 brief = "context/brief.md"
-examples = ["context/examples/tent.js", "context/examples/goblin.js"]
+examples = []                     # empty = pick the closest models from the library for each request
+library = "library"               # model library: library.toml, models/, helpers.js
 database = "forge.db"
 output = "out"                    # one folder per model, same layout as the project's models/ folder
 
@@ -23,6 +24,13 @@ timeout_secs = 90
 max_retries = 3                   # attempts per step before it is flagged
 review_rounds = 2                 # times the model may look at its own screenshots and fix what it sees
 lowest_y_tol = 0.02
+
+[generation]
+variants = 2                      # versions of each new model; the one with the best review is kept (1 = no extra versions)
+examples_per_request = 2          # library models shown to the LLM for each request
+max_example_chars = 45000         # cap on example code per request (~15K tokens)
+review_poses = 6                  # poses rendered and shown to the reviewer
+use_helpers = true                # the LLM may write /* @helpers */ and vu-forge pastes in library/helpers.js
 
 [budgets]                         # from the model brief
 creature = { meshes = 10, triangles = 1500 }

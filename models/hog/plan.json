@@ -1,0 +1,70 @@
+{
+  "colours": "pink hog with muddy flanks: body shades #F0B8BC, #E8A0A8, #D98A94; snout, ears and jowls #C97A84 and #B96A76; mud patches #9A7A68 and #7A6A5E; hooves #4A3F3A; eyes #1A1A1A; tail #E8A0A8",
+  "description": "A large domestic hog / pig, barrel-bodied and short-legged, with a long snout, floppy ears and a curly tail. Built at slaughter-pig / large sow scale, chunkier and lower than the cow and draft horse.",
+  "designs": [],
+  "kind": "large_creature",
+  "name": "hog",
+  "notes": "Facing +z, origin on the ground under the middle of the body. Legs are single rigid pieces swinging from the shoulder/hip pivots, as in the sheepdog; the body stays rigid and bobs only via the root group in poses. Tail is a short curled tube. No harness, collar or extra trailing groups.",
+  "parts": [
+    {
+      "description": "Barrel torso, haunches, belly, back ridge, mud patches on the flanks and sparse dark bristles along the spine. One rigid merged mesh.",
+      "moves": false,
+      "name": "body",
+      "pivot": "none"
+    },
+    {
+      "description": "Skull, long flat snout disc with nostrils, jowls, two floppy ears and small dark eyes. One merged mesh.",
+      "moves": true,
+      "name": "head",
+      "pivot": "neck base at (0, 0.72, 0.72)"
+    },
+    {
+      "description": "Short thick front-left leg with cloven hoof. One merged mesh.",
+      "moves": true,
+      "name": "legFL",
+      "pivot": "shoulder at (0.26, 0.62, 0.52)"
+    },
+    {
+      "description": "Short thick front-right leg with cloven hoof. One merged mesh.",
+      "moves": true,
+      "name": "legFR",
+      "pivot": "shoulder at (-0.26, 0.62, 0.52)"
+    },
+    {
+      "description": "Short thick back-left leg with cloven hoof, slightly heavier than the front legs. One merged mesh.",
+      "moves": true,
+      "name": "legBL",
+      "pivot": "hip at (0.28, 0.62, -0.52)"
+    },
+    {
+      "description": "Short thick back-right leg with cloven hoof, slightly heavier than the front legs. One merged mesh.",
+      "moves": true,
+      "name": "legBR",
+      "pivot": "hip at (-0.28, 0.62, -0.52)"
+    },
+    {
+      "description": "Short curly tail, a small curled tube. One merged mesh.",
+      "moves": true,
+      "name": "tail",
+      "pivot": "rump at (0, 0.80, -0.86)"
+    }
+  ],
+  "plot_m": {
+    "depth": 1.75,
+    "width": 0.75
+  },
+  "poses": [
+    "idle",
+    "walk",
+    "trot",
+    "root",
+    "lie",
+    "drink"
+  ],
+  "size_m": {
+    "height": 0.95,
+    "length": 1.75,
+    "width": 0.75
+  },
+  "title": "Large hog"
+}

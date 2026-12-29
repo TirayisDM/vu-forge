@@ -1,0 +1,9 @@
+CHECK PASSED
+warning: pose "root": lowest y is -0.035 m (should be within ±0.02)
+meshes (by the group they hang from): pv, head, legFL, legFR, legBL, legBR, tail
+pose drink: 7 meshes, 2125 triangles, lowest y -0.005 m, size 0.79 x 0.98 x 1.73 m (x, y, z); moved vs the first pose: head
+pose idle: 7 meshes, 2125 triangles, lowest y -0.006 m, size 0.79 x 0.98 x 1.76 m (x, y, z)
+pose lie: 7 meshes, 2125 triangles, lowest y -0.001 m, size 0.99 x 0.74 x 1.66 m (x, y, z); moved vs the first pose: pv, head, legFL, legFR, legBL, legBR, tail
+pose root: 7 meshes, 2125 triangles, lowest y -0.035 m, size 0.79 x 0.98 x 1.56 m (x, y, z); moved vs the first pose: pv, head, legFL, legFR, legBL, legBR, tail
+pose trot: 7 meshes, 2125 triangles, lowest y 0.005 m, size 0.79 x 1.00 x 1.76 m (x, y, z); moved vs the first pose: pv, head, legFL, legFR, legBL, legBR, tail
+pose walk: 7 meshes, 2125 triangles, lowest y -0.009 m, size 0.79 x 1.00 x 1.76 m (x, y, z); moved vs the first pose: pv, head, legFL, legFR, legBL, legBR, tail

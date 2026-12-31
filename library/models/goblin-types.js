@@ -1,24 +1,24 @@
 // ===== MODEL: gobType =====
-// Goblins, six figures on one rig: chief (scrap crown, fur mantle, gold chain, great cleaver), warrior (scrap-iron plates, horned cap, notched sword, plank shield), spear (cooking pot for a helm, quilted jack, barbed spear), archer (hood with the ears through it, quiver, short bow), shaman (stag-skull headdress, robe, bone charms, feathered staff), thief (eye mask, scarf, dagger, sack of loot on the back).
+// Goblins, seven figures on one rig: scout (deep hood and half cloak, the cloak's color carried on down the backs of the legs, a bow two thirds the size, a dagger at the belt), chief (scrap crown, fur mantle, gold chain, great cleaver), warrior (scrap-iron plates, horned cap, notched sword, plank shield), spear (cooking pot for a helm, quilted jack, barbed spear), archer (headband and feather, quiver, short bow, dagger at the belt), shaman (stag-skull headdress, robe, bone charms, feathered staff), thief (eye mask, scarf, dagger, sack of loot on the back).
 // The same people as the goblin in goblin.js, and needs that file first: it takes its skins, cloths and hip height from there. The same seed gives the same skin, cloth and eyes in both.
 // Size: 0.91 m to the top of the head (3.0 ft), the chief 1.07 m (3.5 ft), without headgear, or any height; about 0.55 m across the ears. Meshes: 10 to 13.
 // Pivots: pv (whole body, at the feet), legs[0..1] (L, R hips), hips (belt and skirt), torso (hips: hunch and twist), head (base of neck), arms[0..1], fore[0..1] (L, R shoulders and elbows). The fists are placed by position, so they stay on what they hold.
 // Sockets: sock.handL, sock.handR (fists). Props: props.tool (and shield, arrow, strings).
-// Poses: stand, walk, run, sneak, talk, sit, ready, strike, draw (archer), cast (shaman), cheer, dead (GOBTYPE.POSES lists the ones each figure is meant for). strike is one blow of 1.2 s that lands at 0.7 s. Set m.k.v (m/s) to keep the feet in step.
+// Poses: stand, walk, run, sneak, talk, sit, ready, strike, draw (scout, archer), cast (shaman), cheer, dead (GOBTYPE.POSES lists the ones each figure is meant for). strike is one blow of 1.2 s that lands at 0.7 s. Set m.k.v (m/s) to keep the feet in step.
 const GOBTYPE = {
-  ROLES:['chief', 'warrior', 'spear', 'archer', 'shaman', 'thief'],
-  TOOL:{chief:'cleaver', warrior:'sword', spear:'spear', archer:'bow', shaman:'staff', thief:'dagger'},
-  POSES:{}, BASE:0.91, TALL:{chief:1.07}, STRIKE:[1.2, 0.7], ARM:0.18, BOW:0.37, BRACE:0.075, PULL:0.33,      // half an arm; half the bow, its brace height and how far the string is drawn
+  ROLES:['scout', 'chief', 'warrior', 'spear', 'archer', 'shaman', 'thief'],
+  TOOL:{scout:'bow', chief:'cleaver', warrior:'sword', spear:'spear', archer:'bow', shaman:'staff', thief:'dagger'},
+  POSES:{}, BASE:0.91, TALL:{chief:1.07}, STRIKE:[1.2, 0.7], ARM:0.18, BOW:{archer:0.37, scout:0.247}, BRACE:0.075, PULL:0.33,      // half an arm; half the bow, and at 0.37 its brace height and how far the string is drawn
   GAIT:{walk:[0.42, 1.55], run:[0.72, 2.6], sneak:[0.3, 0.85]},                                               // as in GOBLIN; speed = 4 * HIP * sin(swing) * hz * scale
-  LIE:{chief:0.16, warrior:0.12, spear:0.16, archer:0.15, shaman:0.13, thief:0.27}, cache:{}
+  LIE:{scout:0.12, chief:0.16, warrior:0.12, spear:0.16, archer:0.15, shaman:0.13, thief:0.27}, cache:{}
 };
-for(const r of GOBTYPE.ROLES) GOBTYPE.POSES[r] = ['stand', 'walk', 'run', 'sneak', 'talk', 'sit', 'ready', r === 'archer' ? 'draw' : 'strike', ...(r === 'shaman' ? ['cast'] : []), 'cheer', 'dead'];
+for(const r of GOBTYPE.ROLES) GOBTYPE.POSES[r] = ['stand', 'walk', 'run', 'sneak', 'talk', 'sit', 'ready', GOBTYPE.TOOL[r] === 'bow' ? 'draw' : 'strike', ...(r === 'shaman' ? ['cast'] : []), 'cheer', 'dead'];
 function gobTypeGeos(role, skin, cloth, eye){
   const key = [role, skin, cloth, eye].join('_'); if(GOBTYPE.cache[key]) return GOBTYPE.cache[key];
   const S = a => a.map(col), mul = (a, f) => a.map(c => c.clone().multiplyScalar(f)), SK = S(GOBLIN.SKIN[skin]), CL = S(GOBLIN.CLOTH[cloth]), DK = mul(SK, 0.62), CD = mul(CL, 0.7);
   const BR = S(['#4f4334', '#463c2f', '#574a39']), ROPE = S(['#a08a5c', '#958052']), NAIL = S(['#e3d9b0', '#d6cb9f']), FANG = S(['#efe8cf']), EAR = S(['#a8665a', '#9c5e52']), EYE = S(eye ? ['#d6341f'] : ['#e8c42a']), PUP = S(['#141210']), MOUTH = S(['#3a1d18']), HAIR = S(['#2a241c', '#332b21']);
-  const WOOD = S(['#7a5a35', '#6e5030', '#85633c']), STR = S(['#d8cfb4']), IRON = S(['#6f7377', '#7b7f84', '#62666a']), RUST = S(['#8a5a3a', '#7d5033']), LE = S(['#5b4030', '#4f3729', '#654838']), LD = S(['#38291f', '#31241b']), GOLD = S(['#d9a92e', '#e8bb3c', '#c99a25']), SACK = S(['#9a8358', '#8e7850', '#a68e62']), BONE = S(['#ddd3b8', '#cfc4a6', '#e6deca']), FUR = S(['#6b5a48', '#5e4e3e', '#786651']), RED = S(['#8a2f24', '#7a2920']), HOOD = S(['#4a5236', '#414930', '#535c3d']), NIGHT = S(['#33343c', '#2c2d34', '#3b3c45']), GLOW = S(['#6fd08a', '#58bd76']), QUILT = S(['#a39372', '#968766', '#b0a07e']), FEA = S(['#c9c2b0', '#8a2f24', '#3b4a55']);
-  const C = role === 'chief', A = role === 'warrior', P = role === 'spear', B = role === 'archer', H = role === 'shaman', T = role === 'thief', rr = mulberry(5209+GOBTYPE.ROLES.indexOf(role)*97+skin*17+cloth*131+eye*7), scrap = () => rr() < 0.3 ? RUST : IRON;
+  const WOOD = S(['#7a5a35', '#6e5030', '#85633c']), STR = S(['#d8cfb4']), IRON = S(['#6f7377', '#7b7f84', '#62666a']), RUST = S(['#8a5a3a', '#7d5033']), LE = S(['#5b4030', '#4f3729', '#654838']), LD = S(['#38291f', '#31241b']), GOLD = S(['#d9a92e', '#e8bb3c', '#c99a25']), SACK = S(['#9a8358', '#8e7850', '#a68e62']), BONE = S(['#ddd3b8', '#cfc4a6', '#e6deca']), FUR = S(['#6b5a48', '#5e4e3e', '#786651']), RED = S(['#8a2f24', '#7a2920']), HOOD = S(['#4a5236', '#414930', '#535c3d']), NIGHT = S(['#33343c', '#2c2d34', '#3b3c45']), CLOAK = S(['#5a4632', '#503e2c', '#645039']), CLD = S(['#46362a', '#3d2f24']), GLOW = S(['#6fd08a', '#58bd76']), QUILT = S(['#a39372', '#968766', '#b0a07e']), FEA = S(['#c9c2b0', '#8a2f24', '#3b4a55']);
+  const C = role === 'chief', A = role === 'warrior', P = role === 'spear', B = role === 'archer', H = role === 'shaman', T = role === 'thief', O = role === 'scout', bowed = B || O, rr = mulberry(5209+GOBTYPE.ROLES.indexOf(role)*97+skin*17+cloth*131+eye*7), scrap = () => rr() < 0.3 ? RUST : IRON;
   const V = (x, y, z) => new THREE.Vector3(x, y, z), M4 = (x, y, z, rx, ry, rz, sx, sy, sz) => new THREE.Matrix4().compose(V(x || 0, y || 0, z || 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0)), V(sx || 1, sy || 1, sz || 1));
   const merge = parts => {
     const pos = [], cl = [];
@@ -47,7 +47,7 @@ function gobTypeGeos(role, skin, cloth, eye){
   const out = {};
   // ---- torso: origin at the hips ----
   const f = C ? 1.22 : A ? 1.06 : 1, TP = [[-0.05, 0.085, 0.068], [0.02, 0.095*f, 0.078*f, 0.005], [0.1, 0.1*f, 0.094*f, 0.02], [0.17, 0.1*f, 0.086*f, 0.012], [0.235, 0.118, 0.072, -0.005], [0.28, 0.08, 0.055, -0.008], [0.315, 0.04, 0.038, 0.004]];
-  const front = (y, o) => { const r = at(TP, y); return r[3]+r[2]+(o || 0); }, neck = y => y > 0.262, body = A || C ? LE : P ? QUILT : B ? HOOD : H ? CL : NIGHT;
+  const front = (y, o) => { const r = at(TP, y); return r[3]+r[2]+(o || 0); }, neck = y => y > 0.262, body = A || C ? LE : P ? QUILT : B ? HOOD : H || O ? CL : NIGHT;
   const tor = [[loft(TP, 10), null, C ? (x, y, z) => y > 0.255 || (z > 0.045 && y > 0.04 && Math.abs(x) < 0.05+y*0.12) ? SK : RED : P ? (x, y) => neck(y) ? SK : QUILT : (x, y) => neck(y) ? SK : body]];
   for(const s of [1, -1]) tor.push([ico(0.05, 1), M4(s*0.105, 0.245, -0.008, 0, 0, -s*0.4, 1.1, 0.75, 1), body === LE && C ? RED : body]);
   if(C){
@@ -63,9 +63,14 @@ function gobTypeGeos(role, skin, cloth, eye){
   }
   if(P){ for(let i=0;i<4;i++) tor.push([band(TP, 0.045+i*0.052, 0, 0.01, 0.005, 12), null, BR]); for(const x of [-0.05, 0.05]) tor.push([box(0.01, 0.2, 0.008), M4(x, 0.13, front(0.13, -0.008), -0.02), BR]); ring(7, a => tor.push([box(0.045, 0.05, 0.03), M4(Math.sin(a)*0.07, 0.275, Math.cos(a)*0.055-0.005, 0, a, 0.2), RED])); tor.push([cone(0.045, 0.13, 3), M4(0, 0.245, -0.075, Math.PI-0.15), RED]); }    // neckerchief
   if(B){
-    tor.push([band(TP, 0.15, -0.09, 0.024, 0.008, 12), null, LD], [loft([[0.17, 0.155, 0.1, -0.012], [0.235, 0.14, 0.088, -0.01], [0.3, 0.06, 0.055, 0]], 10), null, (x, y) => y < 0.195 ? CD : HOOD]);
+    tor.push([band(TP, 0.15, -0.09, 0.024, 0.008, 12), null, LD], [box(0.012, 0.14, 0.01), M4(0, 0.2, front(0.2, 0.0), -0.12), CD]);
     const q = M4(-0.03, 0.17, -0.125, 0.08, 0, 0.45), on = (g, m, c) => [g, q.clone().multiply(m), c]; tor.push(on(cyl(0.034, 0.027, 0.2, 7), M4(), LE), on(cyl(0.037, 0.037, 0.018, 7), M4(0, 0.09), LD));
     for(let i=0;i<5;i++){ const a = i*2.4, r = i ? 0.018 : 0, h = 0.13+0.015*(i % 3); tor.push(on(cyl(0.0035, 0.0035, 0.1, 3), M4(Math.sin(a)*r, h-0.02, Math.cos(a)*r), WOOD), on(box(0.003, 0.042, 0.022), M4(Math.sin(a)*r, h, Math.cos(a)*r, 0, a), [FEA[i % 3]])); }
+  }
+  if(O){                                                                                                                  // the cloak: over the shoulders, open in front, and as far as the small of the back. Below that it is only color
+    tor.push([loft([[0.135, 0.158, 0.1, -0.022], [0.2, 0.155, 0.098, -0.018], [0.25, 0.135, 0.086, -0.014], [0.305, 0.062, 0.06, 0]], 12), null, (x, y, z) => z > 0.03 && Math.abs(x) < 0.045 ? (y > 0.262 ? SK : CL) : y < 0.16 ? CLD : CLOAK]);
+    ring(9, a => tor.push([cone(0.032, 0.055, 3), M4(Math.sin(a)*0.145, 0.115, Math.cos(a)*0.09-0.022, Math.PI, a, 0), CLOAK]), 0.7, Math.PI*2-0.7);
+    tor.push([loft([[-0.055, 0.1, 0.014, -0.09], [0.06, 0.108, 0.02, -0.095], [0.18, 0.12, 0.024, -0.09]], 8), null, CLOAK], [cyl(0.014, 0.014, 0.01, 6), M4(0, 0.262, 0.066, Math.PI/2-0.4), BONE]);
   }
   if(H){
     ring(11, (a, i) => tor.push([cone(0.028, 0.11, 3), M4(Math.sin(a)*0.115, 0.225, Math.cos(a)*0.085-0.008, Math.PI, a, 0), i % 2 ? FEA.slice(0, 1) : FEA.slice(2)]));                              // a collar of feathers
@@ -82,12 +87,16 @@ function gobTypeGeos(role, skin, cloth, eye){
   out.torso = merge(tor);
   // ---- hips: belt and skirt, origin at the hips ----
   const len = H ? 0.29 : C ? 0.2 : P ? 0.15 : 0.11, fl = H ? 0.045 : 0.025, sk = C ? RED : P ? QUILT : H ? CL : A ? LE : body, HP = [[-len, 0.1*f+fl, 0.08*f+fl, 0.005], [-0.03, 0.1*f, 0.084*f, 0.005], [0.045, 0.098*f, 0.084*f, 0.01]];
-  const hp = [[loft(HP, 10), null, (x, y, z) => H && Math.abs(Math.sin(Math.atan2(x, z)*2.5)) < 0.25 ? CD : sk], ...ring(10, a => [cone(0.034, 0.055, 3), M4(Math.sin(a)*(0.09*f+fl), -len-0.018, Math.cos(a)*(0.07*f+fl)+0.005, Math.PI, a, 0), C ? FUR : sk])];
+  const hp = [[loft(HP, 10), null, (x, y, z) => O && z < 0.01 ? CLOAK : H && Math.abs(Math.sin(Math.atan2(x, z)*2.5)) < 0.25 ? CD : sk], ...ring(10, a => [cone(0.034, 0.055, 3), M4(Math.sin(a)*(0.09*f+fl), -len-0.018, Math.cos(a)*(0.07*f+fl)+0.005, Math.PI, a, 0), C ? FUR : O && Math.cos(a) < 0.1 ? CLD : sk])];
   hp.push([band(HP, 0.02, 0, 0.026, 0.008, 12), null, H || P ? ROPE : LD]);
   if(C) hp.push([box(0.06, 0.05, 0.014), M4(0, 0.02, 0.122), GOLD]); if(A || B) hp.push([box(0.035, 0.034, 0.012), M4(0, 0.02, 0.1), IRON]);
   const pouch = (a, s, c) => [box(0.05*s, 0.055*s, 0.028), M4(Math.sin(a)*0.115*f, -0.02, Math.cos(a)*0.1*f, 0, a), c];
   if(C) hp.push(pouch(1, 1.3, SACK), ...[0, 1, 2].map(i => [rod([-0.09-i*0.012, 0.0, 0.08], [-0.1-i*0.02, -0.075-0.01*i, 0.1], 0.004, 0.006, 4), null, IRON])); if(A) hp.push(pouch(-1.1, 1, LD), [ico(0.026), M4(0.095, -0.04, 0.07, 0, 0, 0, 0.9, 1.05, 0.9), BONE]); if(P) hp.push(pouch(1.1, 1, LE), [rod([-0.085, 0.01, 0.07], [-0.1, -0.09, 0.085], 0.018, 0.012, 5), null, S(['#b9723a', '#a8652f'])]);        // a carrot from somebody's garden
   if(B) hp.push(pouch(1.1, 1.1, LE), [rod([-0.1, 0.0, 0.03], [-0.115, -0.11, 0.02], 0.013, 0.007, 4), null, LD], [rod([-0.1, 0.0, 0.03], [-0.095, 0.05, 0.035], 0.009, 0.01, 5), null, BONE]); if(H) hp.push(pouch(1.1, 1.2, LE), pouch(-1.1, 1, SACK), [cyl(0.016, 0.02, 0.05, 6), M4(-0.05, -0.03, 0.112), GLOW], [cyl(0.009, 0.009, 0.02, 5), M4(-0.05, 0.002, 0.108), WOOD]);
+  if(O){                                                                                                                  // a small quiver behind the hip, and the dagger: hilt up, in its sheath
+    hp.push([rod([0.1, 0.01, 0.055], [0.12, -0.13, 0.04], 0.015, 0.007, 4), null, LD], [box(0.012, 0.012, 0.045), M4(0.099, 0.017, 0.056, 0, 0, 0.15), RUST], [rod([0.098, 0.02, 0.057], [0.09, 0.075, 0.062], 0.009, 0.01, 5), null, LE], [ico(0.012), M4(0.089, 0.08, 0.063), IRON], pouch(0.45, 0.9, LE));
+    hp.push([rod([-0.105, 0.03, -0.015], [-0.13, -0.12, -0.065], 0.027, 0.022, 6), null, LE]); for(let i=0;i<4;i++){ const x = -0.1+0.012*(i % 2), z = -0.012-0.013*(i >> 1); hp.push([rod([x, 0.02, z], [x+0.012, 0.085+0.008*(i % 3), z+0.022], 0.003, 0.003, 3), null, WOOD], [box(0.003, 0.03, 0.018), M4(x+0.011, 0.075+0.008*(i % 3), z+0.02, 0.3, i), [FEA[i % 3]]]); }
+  }
   if(T) hp.push(pouch(0.9, 1, LE), pouch(-0.7, 0.9, LD), [new THREE.TorusGeometry(0.022, 0.004, 3, 8), M4(0.11, -0.045, 0.03, 0, 1.4), IRON], ...[0, 1].map(i => [box(0.006, 0.04, 0.01), M4(0.115, -0.08, 0.03+i*0.012, i*0.4-0.2), GOLD]));                     // a ring of keys
   out.hips = merge(hp);
   // ---- head: origin at the base of the neck; the goblin's own: big skull, long nose, huge ears, fangs ----
@@ -102,17 +111,17 @@ function gobTypeGeos(role, skin, cloth, eye){
   }
   if(A){ he.push([cap([[0.135, 0.112, 0.105, -0.008], [0.165, 0.108, 0.1, -0.008], [0.2, 0.075, 0.072, -0.008], [0.222, 0.02, 0.02, -0.008]]), null, (x, y) => x > 0.03 ? RUST : IRON], [band([[0.12, 0.114, 0.107, -0.008], [0.17, 0.11, 0.103, -0.008]], 0.146, 0, 0.018, 0.004, 12), null, LD], [box(0.018, 0.055, 0.01), M4(0, 0.125, 0.106), IRON], [rod([0.085, 0.175, 0], [0.14, 0.225, 0.01], 0.018, 0.012), null, BONE], [rod([0.14, 0.225, 0.01], [0.145, 0.29, 0.03], 0.012, 0.002), null, BONE], [rod([-0.085, 0.175, 0], [-0.125, 0.205, 0.01], 0.018, 0.015), null, BONE], [box(0.02, 0.006, 0.006), M4(0.055, 0.075, 0.093, 0, 0.4, 0.8), EAR]); }     // one horn has been knocked off
   if(P) he.push([cyl(0.1, 0.116, 0.085, 11), M4(0, 0.185, -0.008, -0.08, 0, 0.07), scrap], [cyl(0.124, 0.124, 0.012, 11), M4(0, 0.147, -0.006, -0.08, 0, 0.07), IRON], [box(0.03, 0.012, 0.17), M4(0.004, 0.16, -0.195, 0.1), IRON], [box(0.05, 0.03, 0.006), M4(0.03, 0.195, 0.1, -0.2, 0.25, 0.3), RUST]);                   // a pot, and its handle down the back
-  if(B) he.push([cap([[-0.01, 0.075, 0.07, -0.02], [0.05, 0.108, 0.085, -0.03], [0.12, 0.122, 0.105, -0.022], [0.17, 0.112, 0.112, -0.008], [0.21, 0.07, 0.09, -0.02], [0.235, 0.02, 0.04, -0.06]]), null, HOOD], [cone(0.045, 0.12, 5), M4(0, 0.2, -0.12, -1.85), HOOD], [box(0.012, 0.09, 0.02), M4(-0.085, 0.225, 0.0, -0.5, 0, 0.3), RED]);
+  if(B){ he.push([band([[0.13, 0.106, 0.098], [0.17, 0.098, 0.09]], 0.153, 0, 0.026, 0.002, 12), null, RED], [box(0.02, 0.075, 0.008), M4(0.015, 0.115, -0.105, 0.3, 0, 0.3), RED], [box(0.018, 0.065, 0.008), M4(-0.015, 0.115, -0.105, 0.35, 0, -0.25), RED], [box(0.006, 0.13, 0.026), M4(-0.085, 0.215, -0.03, -0.5, 0, 0.35), [FEA[0]]], [box(0.007, 0.04, 0.027), M4(-0.103, 0.262, -0.056, -0.5, 0, 0.35), [FEA[2]]]); for(const [x, z, a] of [[0, 0, -0.3], [0.03, -0.03, -0.6], [-0.03, -0.03, -0.6], [0, -0.06, -0.9]]) he.push([cone(0.016, 0.07, 3), M4(x, 0.2-Math.abs(a)*0.012, z, a, 0, -x*8), HAIR]); }
+  if(O) he.push([cap([[-0.015, 0.078, 0.074, -0.018], [0.05, 0.112, 0.092, -0.03], [0.12, 0.126, 0.112, -0.018], [0.165, 0.118, 0.126, 0.004], [0.2, 0.082, 0.102, 0.0], [0.23, 0.022, 0.045, -0.035]]), null, (x, y, z) => z > 0.085 && y > 0.15 ? CLD : CLOAK], [cone(0.05, 0.15, 5), M4(0, 0.185, -0.13, -2.1), CLOAK]);
   if(H){
     he.push([cap([[0.135, 0.108, 0.102, -0.008], [0.19, 0.085, 0.085, -0.012], [0.215, 0.03, 0.03, -0.015]]), null, HAIR]);
     he.push([loft([[-0.075, 0.018, 0.012], [-0.03, 0.026, 0.02], [0.02, 0.05, 0.034], [0.07, 0.042, 0.036], [0.1, 0.015, 0.015]], 8), M4(0, 0.215, 0.075, -1.05), BONE]);                                          // the skull of a young stag, nose down over the brow
     for(const s of [1, -1]){ he.push([ico(0.015), M4(s*0.034, 0.243, 0.085), PUP]); const Q = [[0.035, 0.255, 0.03], [0.09, 0.33, 0.0], [0.105, 0.42, 0.03]].map(p => [s*p[0], p[1], p[2]]); he.push([rod(Q[0], Q[1], 0.011, 0.009, 4), null, BONE], [rod(Q[1], Q[2], 0.009, 0.002, 4), null, BONE], [rod(Q[1], [s*0.15, 0.37, 0.05], 0.007, 0.002, 4), null, BONE], [cone(0.018, 0.12, 3), M4(s*0.085, 0.045, -0.06, Math.PI, 0, s*0.15), HAIR], [box(0.008, 0.09, 0.02), M4(s*0.115, 0.05, -0.025, 0, 0, s*0.12), [FEA[1]]], [box(0.03, 0.008, 0.006), M4(s*0.05, 0.082, 0.094, 0, s*0.4, -s*0.3), FANG]); }
   }
   if(T) he.push([box(0.052, 0.034, 0.006), M4(-0.038, 0.11, 0.09), NIGHT], [box(0.052, 0.034, 0.006), M4(0.038, 0.11, 0.09), NIGHT], [band([[0.09, 0.106, 0.098], [0.13, 0.106, 0.098]], 0.115, 0, 0.034, 0.002, 12), null, NIGHT], [box(0.022, 0.08, 0.008), M4(0.02, 0.085, -0.105, 0.25, 0, 0.25), NIGHT], [box(0.022, 0.07, 0.008), M4(-0.015, 0.088, -0.105, 0.3, 0, -0.2), NIGHT], hoop(1, 0.21));
-  if(T || B) ; else if(!H && !C && !A && !P) he.push([cone(0.014, 0.06, 3), M4(0, 0.2, -0.02, -0.4), HAIR]);
-  out.head = merge(he);
+    out.head = merge(he);
   // ---- arms, [left, right] ----
-  const U = GOBTYPE.ARM, slv = C ? SK : A ? LE : P ? QUILT : B ? HOOD : H ? CL : NIGHT, wrap = A ? IRON : B || C ? LE : H ? BONE : P ? BR : LD;
+  const U = GOBTYPE.ARM, slv = C ? SK : A ? LE : P ? QUILT : B ? HOOD : H || O ? CL : NIGHT, wrap = A ? IRON : bowed || C ? LE : H ? BONE : P ? BR : LD;
   out.arm = [1, -1].map(s => { const p = [[loft([[-U-0.008, 0.021, 0.022], [-0.13, 0.026, 0.028], [-0.05, 0.031, 0.034], [0.01, 0.036, 0.038], [0.035, 0.018, 0.02]], 7), null, (x, y) => C || y < -0.115 ? SK : slv]];
     if(A){ const c = s > 0 ? RUST : IRON; p.push([loft([[-0.06, 0.052, 0.054], [-0.01, 0.05, 0.052], [0.035, 0.02, 0.022]], 8), null, c]); if(s < 0) p.push(...[0, 1].map(i => [cone(0.011, 0.045, 4), M4(-0.035-i*0.012, 0.045-i*0.03, 0, 0, 0, 0.6+i*0.5), BONE])); }
     if(H) p.push([loft([[-0.15, 0.052, 0.054], [-0.05, 0.04, 0.042], [0.02, 0.036, 0.038]], 8), null, CL]); if(C) p.push([band([[-0.14, 0.03, 0.032], [-0.08, 0.031, 0.034]], -0.1, 0, 0.022, 0.004, 8), null, GOLD]);
@@ -121,8 +130,8 @@ function gobTypeGeos(role, skin, cloth, eye){
     ...[-1, 0, 1].map(i => [box(0.012, 0.03, 0.014), M4(-s*0.02, -U-0.006, 0.002+i*0.016), DK]), ...[-1, 0, 1].map(i => [cone(0.006, 0.026, 4), M4(-s*0.026, -U+0.012, 0.002+i*0.016, 0, 0, -s*0.5), NAIL])]));
   // ---- legs: origin at the hip ----
   const G = GOBLIN.HIP; out.leg = merge([
-    [loft([[-0.215, 0.047, 0.05], [-0.1, 0.045, 0.05], [0.015, 0.045, 0.05]], 8), null, T || B ? LD : BR], [cone(0.028, 0.045, 3), M4(0.018, -0.225, 0.02, Math.PI), T || B ? LD : BR], [cone(0.028, 0.045, 3), M4(-0.018, -0.225, -0.018, Math.PI), T || B ? LD : BR],
-    [loft([[-G+0.02, 0.027, 0.03], [-0.29, 0.031, 0.034, -0.004], [-0.2, 0.03, 0.032]], 7), null, SK], ...(A || P || T ? [[loft([[-G+0.035, 0.033, 0.036], [-0.26, 0.037, 0.04, -0.002]], 7), null, A ? RUST : T ? NIGHT : BR]] : []),
+    [loft([[-0.215, 0.047, 0.05], [-0.1, 0.045, 0.05], [0.015, 0.045, 0.05]], 8), null, O ? (x, y, z) => z < 0.012 ? CLOAK : LD : T || B ? LD : BR], [cone(0.028, 0.045, 3), M4(0.018, -0.225, 0.02, Math.PI), T || B ? LD : BR], [cone(0.028, 0.045, 3), M4(-0.018, -0.225, -0.018, Math.PI), O ? CLOAK : T || B ? LD : BR],
+    [loft([[-G+0.02, 0.027, 0.03], [-0.29, 0.031, 0.034, -0.004], [-0.2, 0.03, 0.032]], 7), null, O ? LD : SK], ...(O ? [[loft([[-G+0.03, 0.034, 0.038], [-0.2, 0.036, 0.038, -0.002]], 8), null, (x, y, z) => z < 0.012 ? CLOAK : LD]] : []), ...(A || P || T ? [[loft([[-G+0.035, 0.033, 0.036], [-0.26, 0.037, 0.04, -0.002]], 7), null, A ? RUST : T ? NIGHT : BR]] : []),
     [box(0.076, 0.034, 0.14), M4(0, -G+0.017, 0.04), SK], ...[-1, 0, 1].map(i => [box(0.022, 0.026, 0.04), M4(i*0.027, -G+0.013, 0.125), SK]), ...[-1, 0, 1].map(i => [cone(0.008, 0.03, 4), M4(i*0.027, -G+0.012, 0.157, Math.PI/2), NAIL])]);
   // ---- what each carries: +y along it, +z the way its edge faces, origin at the grip ----
   const grip = (a, b, r) => [cyl(r, r, b-a, 6), M4(0, (a+b)/2, 0), LD];
@@ -131,9 +140,9 @@ function gobTypeGeos(role, skin, cloth, eye){
   if(P) out.tool = merge([[rod([0, -0.385, 0], [0, 0.42, 0], 0.011, 0.01, 6), null, WOOD], grip(-0.05, 0.05, 0.014), [blade([[0.4, -0.012], [0.41, -0.042], [0.45, -0.024], [0.55, 0], [0.45, 0.024], [0.41, 0.042], [0.4, 0.012]], 0.01), null, scrap], [cyl(0.016, 0.016, 0.05, 6), M4(0, 0.395, 0), ROPE], [cone(0.02, 0.09, 3), M4(0.012, 0.345, 0.014, Math.PI, 0, 0.15), RED], [cone(0.018, 0.075, 3), M4(-0.012, 0.35, -0.012, Math.PI, 0, -0.15), RED]]);
   if(H) out.tool = merge([[rod([0, -0.42, 0], [0.012, -0.1, 0.006], 0.013, 0.012, 6), null, WOOD], [rod([0.012, -0.1, 0.006], [-0.008, 0.2, 0], 0.012, 0.013, 6), null, WOOD], [rod([-0.008, 0.2, 0], [0.01, 0.36, 0], 0.013, 0.016, 6), null, WOOD], grip(-0.045, 0.045, 0.016), ...[0, 1, 2, 3].map(i => [rod([0.01, 0.35, 0], [0.01+Math.sin(i*1.571+0.4)*0.042, 0.43, Math.cos(i*1.571+0.4)*0.042], 0.009, 0.006, 4), null, WOOD]), ...[0, 1, 2, 3].map(i => [rod([0.01+Math.sin(i*1.571+0.4)*0.042, 0.43, Math.cos(i*1.571+0.4)*0.042], [0.01+Math.sin(i*1.571+0.4)*0.018, 0.485, Math.cos(i*1.571+0.4)*0.018], 0.006, 0.002, 4), null, WOOD]), [ico(0.032), M4(0.01, 0.425, 0, 0, 0, 0, 1, 1.2, 1), GLOW], [cyl(0.02, 0.02, 0.03, 6), M4(0.006, 0.33, 0), ROPE], ...[0, 1, 2].map(i => [box(0.004, 0.09, 0.024), M4(0.03-0.03*i, 0.275, 0.018-0.018*i, 0.1, i, 0.2-0.2*i), [FEA[i]]]), [ico(0.017), M4(-0.026, 0.23, 0.012, 0, 0, 0, 0.9, 1.1, 0.9), BONE]]);
   if(T) out.tool = merge([[blade([[0.03, -0.013], [0.03, 0.013], [0.14, 0.012], [0.2, 0], [0.14, -0.013]], 0.007), null, IRON], [box(0.018, 0.012, 0.055), M4(0, 0.028, 0), RUST], grip(-0.04, 0.028, 0.011), [ico(0.013), M4(0, -0.045, 0), GOLD]]);
-  if(B){                                                                                                                 // limbs fore and aft of y, the back of the bow toward +z
-    const L = [], bw = GOBTYPE.BOW, bz = GOBTYPE.BRACE, q = f => [0, bw*f, -bz*Math.pow(Math.abs(f), 1.8)]; for(let i=0;i<8;i++) L.push([rod(q((i-4)/4), q((i-3)/4), 0.0065+0.0055*(1-Math.abs(i-4)/4), 0.0065+0.0055*(1-Math.abs(i-3)/4), 5), null, i === 1 || i === 6 ? LD : WOOD]); L.push(grip(-0.045, 0.045, 0.016)); out.tool = merge(L);
-    out.string = merge([[cyl(0.0022, 0.0022, 1, 3), M4(0, 0.5, 0), STR]]); out.arrow = merge([[cyl(0.0045, 0.0045, 0.4, 4), M4(0, 0, 0.2, Math.PI/2), WOOD], [cone(0.012, 0.04, 4), M4(0, 0, 0.415, Math.PI/2, 0, 0, 1, 1, 0.5), IRON], [box(0.003, 0.03, 0.05), M4(0, 0, 0.035), [FEA[1]]], [box(0.03, 0.003, 0.05), M4(0, 0, 0.035), [FEA[0]]]]);
+  if(bowed){                                                                                                             // limbs fore and aft of y, the back of the bow toward +z
+    const L = [], bw = GOBTYPE.BOW[role], bz = GOBTYPE.BRACE*bw/0.37, aw = O ? 0.75 : 1, q = f => [0, bw*f, -bz*Math.pow(Math.abs(f), 1.8)]; for(let i=0;i<8;i++) L.push([rod(q((i-4)/4), q((i-3)/4), 0.0065+0.0055*(1-Math.abs(i-4)/4), 0.0065+0.0055*(1-Math.abs(i-3)/4), 5), null, i === 1 || i === 6 ? LD : WOOD]); L.push(grip(-0.045, 0.045, 0.016)); out.tool = merge(L);
+    out.string = merge([[cyl(0.0022, 0.0022, 1, 3), M4(0, 0.5, 0), STR]]); out.arrow = merge([[cyl(0.0045, 0.0045, 0.4*aw, 4), M4(0, 0, 0.2*aw, Math.PI/2), WOOD], [cone(0.012, 0.04, 4), M4(0, 0, 0.4*aw+0.015, Math.PI/2, 0, 0, 1, 1, 0.5), IRON], [box(0.003, 0.03, 0.05), M4(0, 0, 0.035), [FEA[1]]], [box(0.03, 0.003, 0.05), M4(0, 0, 0.035), [FEA[0]]]]);
   }
   if(A){                                                                                                                 // planks nailed together, face +z
     const L = []; for(let i=0;i<5;i++){ const x = (i-2)*0.056, h = [0.24, 0.3, 0.32, 0.29, 0.23][i]; L.push([box(0.052, h, 0.014), M4(x, 0.008*(i % 2 ? 1 : -1), 0, 0, 0, 0.02*(i-2)), i === 3 ? S(['#8a4a34', '#7d422e']) : WOOD]); } for(const y of [-0.07, 0.075]) L.push([box(0.27, 0.026, 0.01), M4(0, y, 0.012, 0, 0, y*0.6), scrap]); L.push([loft([[0, 0.04, 0.04], [0.018, 0.034, 0.034], [0.034, 0.012, 0.012]], 8), M4(0, 0, 0.008, Math.PI/2), IRON]); for(const x of [-0.11, 0.11]) for(const y of [-0.07, 0.075]) L.push([ico(0.008), M4(x, y+x*y*0.6, 0.02), GOLD]); out.shield = merge(L);
@@ -152,7 +161,7 @@ function buildGobType(seed, role, height, look){
   const arms = [], fore = [], hands = [];
   [1, -1].forEach((s, i) => { const a = G(), f = G(), h = G(); a.position.set(s*0.135, 0.245, -0.005); mk(geo.arm[i], a); torso.add(a); f.position.y = -U.ARM; mk(geo.fore[i], f); a.add(f); h.position.y = -U.ARM; f.add(h); arms.push(a); fore.push(f); hands.push(h); });
   const props = {tool:G()}; mk(geo.tool, props.tool); pv.add(props.tool); if(role === 'warrior'){ props.shield = G(); mk(geo.shield, props.shield); pv.add(props.shield); }
-  if(role === 'archer'){ props.arrow = G(); mk(geo.arrow, props.arrow); props.arrow.visible = false; pv.add(props.arrow); props.strings = [1, -1].map(() => { const q = G(); mk(geo.string, q); props.tool.add(q); return q; }); }
+  if(U.TOOL[role] === 'bow'){ props.arrow = G(); mk(geo.arrow, props.arrow); props.arrow.visible = false; pv.add(props.arrow); props.strings = [1, -1].map(() => { const q = G(); mk(geo.string, q); props.tool.add(q); return q; }); }
   return {g, pv, legs, hips, torso, head, arms, fore, sock:{handL:hands[0], handR:hands[1]}, props, geo, role, seed, height, scale:sc, skin, cloth, eye, variant:['olive', 'moss', 'ochre', 'grey-green'][skin]+' skin, '+['yellow', 'red'][eye]+' eyes', k:{ph:0, amt:0, hz:1.5, sw:0.4, dead:0, sit:0}, s:null, draw:0};
 }
 GOBTYPE.tmp = {q:[0, 1].map(() => new THREE.Quaternion()), v:Array.from({length:12}, () => new THREE.Vector3()), m:[new THREE.Matrix4(), new THREE.Matrix4()]};
@@ -168,7 +177,7 @@ GOBTYPE.reach = function(m, i, H, P){
 };
 function poseGobType(m, pose, t, dt){
   const W = GOBLIN, U = GOBTYPE, k = m.k, R = m.role, tool = U.TOOL[R], P = m.props, mixv = (a, b, f) => a.map((v, i) => v+(b[i]-v)*f), first = !m.s;
-  if(pose === 'shoot') pose = 'draw'; if(pose === 'slash') pose = 'strike'; if(R === 'archer' && pose === 'strike') pose = 'draw'; if(pose === 'draw' && R !== 'archer') pose = 'ready'; if(pose === 'cast' && R !== 'shaman') pose = 'cheer';
+  if(pose === 'shoot') pose = 'draw'; if(pose === 'slash') pose = 'strike'; if(tool === 'bow' && pose === 'strike') pose = 'draw'; if(pose === 'draw' && tool !== 'bow') pose = 'ready'; if(pose === 'cast' && R !== 'shaman') pose = 'cheer';
   const gait = U.GAIT[pose], dead = pose === 'dead', sit = pose === 'sit';
   k.amt += ((gait && !(k.v < 0.03) ? 1 : 0)-k.amt)*Math.min(1, dt*6); if(gait){ k.sw = gait[0]; k.hz = k.v === undefined ? gait[1] : k.v/(4*W.HIP*Math.sin(gait[0])*m.scale); }
   k.ph += dt*k.hz*Math.PI*2*k.amt; k.dead = dead ? Math.min(1, k.dead+dt/0.6) : Math.max(0, k.dead-dt*1.5); k.sit += ((sit ? 1 : 0)-k.sit)*(first ? 1 : Math.min(1, dt*6));
@@ -201,7 +210,7 @@ function poseGobType(m, pose, t, dt){
   if(pose === 'cheer'){ const u = Math.abs(Math.sin(t*4.2)); lift = 0.07*u*u; hunch = -0.02; headX = -0.3; headY = 0; spread = 0.12+0.1*u; L = [0.25, 0.42+0.06*u, 0.05]; eL = [1, -0.3, 0]; if(tool === 'bow'){ H = [-0.25, 0.42+0.05*u, 0.05]; D = [0.3, 1, 0]; Z = [0, 0, 1]; } else { H = [-0.23, 0.42+0.06*u, 0.06]; D = tool === 'staff' || tool === 'spear' ? [0.35, 1, 0.1] : [-0.15, 1, 0.1]; Z = [0, 0, 1]; } eR = [-1, -0.3, 0]; }
   if(dead){ L = [0.42, 0.2, -0.03]; H = [-0.42, 0.14, -0.03]; eL = [0, -1, 0]; eR = [0, 1, 0]; hunch = 0; headX = 0.1; headY = 0.5; spread = 0.17; sway = 0; }
   // ---- move toward it
-  const nocked = R === 'archer' && (pose === 'draw' || pose === 'ready'), want = {hunch, twist, headX, headY, turn, spread, sway, lift, L, H:H || [-0.1, 0.2, 0.1], eL, eR, D, Z, left:left || 0};
+  const nocked = tool === 'bow' && (pose === 'draw' || pose === 'ready'), want = {hunch, twist, headX, headY, turn, spread, sway, lift, L, H:H || [-0.1, 0.2, 0.1], eL, eR, D, Z, left:left || 0};
   const s = m.s || (m.s = Object.assign({two:0, nk:0, sp:[0.03, 0, 0.02], sn:[1, 0, 0.2]}, want)), e = first ? 1 : Math.min(1, dt*rate); for(const q in want) s[q] = typeof want[q] === 'number' ? s[q]+(want[q]-s[q])*e : mixv(s[q], want[q], e);
   s.two += ((left === null ? 0 : 1)-s.two)*(first ? 1 : Math.min(1, dt*10)); s.nk += ((nocked ? 1 : 0)-s.nk)*(first ? 1 : Math.min(1, dt*9)); m.draw += (draw-m.draw)*(first ? 1 : Math.min(1, dt*(draw > m.draw ? 3 : 24)));
   m.torso.rotation.set(s.hunch, s.twist, s.sway); m.head.rotation.set(s.headX-s.hunch*0.7, s.headY, 0);
@@ -219,7 +228,7 @@ function poseGobType(m, pose, t, dt){
     if(P.shield){ const up = pose === 'ready' || pose === 'strike'; s.sp = mixv(s.sp, up ? [0, 0.01, 0.045] : [0.045, 0.02, 0.01], e); s.sn = mixv(s.sn, up ? [0.15, 0, 1] : [1, 0, 0.15], e); const f = T.v[8].set(0, -0.12, 0).applyQuaternion(m.fore[0].quaternion); f.y -= U.ARM; f.applyQuaternion(m.arms[0].quaternion).add(m.arms[0].position).applyQuaternion(m.torso.quaternion); P.shield.position.set(f.x+s.sp[0], f.y+s.sp[1]+H0, f.z+s.sp[2]); lay(P.shield, [0, 1, 0.05], s.sn); }
   }
   if(tool === 'bow'){                                                                                                    // the string, tip to tip by way of the fingers
-    const w = m.draw, bend = 1+1.1*w, sh = 1-0.07*w, ty = U.BOW*sh, tz = -U.BRACE*bend, nz = tz-(U.PULL-U.BRACE*2.1)*w; tm.children[0].scale.set(1, sh, bend); P.strings.forEach((q, i) => { const y = (i ? -1 : 1)*ty; q.position.set(0, 0, nz); q.scale.set(1, Math.hypot(y, tz-nz), 1); q.rotation.set(Math.atan2(tz-nz, y), 0, 0); });
+    const w = m.draw, bend = 1+1.1*w, sh = 1-0.07*w, bs = U.BOW[R]/0.37, ty = U.BOW[R]*sh, tz = -U.BRACE*bs*bend, nz = tz-(U.PULL-U.BRACE*2.1)*bs*w; tm.children[0].scale.set(1, sh, bend); P.strings.forEach((q, i) => { const y = (i ? -1 : 1)*ty; q.position.set(0, 0, nz); q.scale.set(1, Math.hypot(y, tz-nz), 1); q.rotation.set(Math.atan2(tz-nz, y), 0, 0); });
     if(!lying){ const n = T.v[7].set(0, 0, nz).applyQuaternion(tm.quaternion).add(tm.position), N = [n.x, n.y-H0, n.z]; P.arrow.visible = nocked && s.nk > 0.8; if(P.arrow.visible){ P.arrow.position.copy(n); P.arrow.quaternion.copy(tm.quaternion); } U.reach(m, 1, mixv(inn(s.H), N, s.nk), inn(s.eR)); } else P.arrow.visible = false;
   }
   // ---- legs, and the feet on the ground

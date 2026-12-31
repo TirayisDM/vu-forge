@@ -95,7 +95,7 @@ source = "both"
 [[model]]
 file = "goblin-types.js"
 kind = "creature"
-tags = ["goblin", "humanoid", "monster", "small", "chief", "warrior", "spear", "archer", "shaman", "thief", "bow", "shield", "staff", "biped"]
+tags = ["goblin", "humanoid", "monster", "small", "scout", "chief", "warrior", "spear", "archer", "shaman", "thief", "bow", "shield", "staff", "biped"]
 needs = ["goblin.js"]
 example = false
 source = "both"

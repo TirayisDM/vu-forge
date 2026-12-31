@@ -1,9 +1,9 @@
 // ===== MODEL: gobType =====
-// Goblins, seven figures on one rig: scout (deep hood and half cloak, the cloak's color carried on down the backs of the legs, a bow two thirds the size, a dagger at the belt), chief (scrap crown, fur mantle, gold chain, great cleaver), warrior (scrap-iron plates, horned cap, notched sword, plank shield), spear (cooking pot for a helm, quilted jack, barbed spear), archer (headband and feather, quiver, short bow, dagger at the belt), shaman (stag-skull headdress, robe, bone charms, feathered staff), thief (eye mask, scarf, dagger, sack of loot on the back).
+// Goblins, seven figures on one rig: scout (deep hood and half cloak, the cloak's color carried on down the backs of the legs, a bow two thirds the size, a dagger at the belt), chief (scrap crown, fur mantle, gold chain, great cleaver), warrior (scrap-iron plates, horned cap, notched short sword in one hand and a dagger in the other), spear (cooking pot for a helm, quilted jack, barbed spear), archer (headband and feather, quiver, short bow, dagger at the belt), shaman (stag-skull headdress, robe, bone charms, feathered staff), thief (eye mask, scarf, dagger, sack of loot on the back).
 // The same people as the goblin in goblin.js, and needs that file first: it takes its skins, cloths and hip height from there. The same seed gives the same skin, cloth and eyes in both.
 // Size: 0.91 m to the top of the head (3.0 ft), the chief 1.07 m (3.5 ft), without headgear, or any height; about 0.55 m across the ears. Meshes: 10 to 13.
 // Pivots: pv (whole body, at the feet), legs[0..1] (L, R hips), hips (belt and skirt), torso (hips: hunch and twist), head (base of neck), arms[0..1], fore[0..1] (L, R shoulders and elbows). The fists are placed by position, so they stay on what they hold.
-// Sockets: sock.handL, sock.handR (fists). Props: props.tool (and shield, arrow, strings).
+// Sockets: sock.handL, sock.handR (fists). Props: props.tool (and off, the blade fighter's dagger; arrow, strings).
 // Poses: stand, walk, run, sneak, talk, sit, ready, strike, draw (scout, archer), cast (shaman), cheer, dead (GOBTYPE.POSES lists the ones each figure is meant for). strike is one blow of 1.2 s that lands at 0.7 s. Set m.k.v (m/s) to keep the feet in step.
 const GOBTYPE = {
   ROLES:['scout', 'chief', 'warrior', 'spear', 'archer', 'shaman', 'thief'],
@@ -144,9 +144,7 @@ function gobTypeGeos(role, skin, cloth, eye){
     const L = [], bw = GOBTYPE.BOW[role], bz = GOBTYPE.BRACE*bw/0.37, aw = O ? 0.75 : 1, q = f => [0, bw*f, -bz*Math.pow(Math.abs(f), 1.8)]; for(let i=0;i<8;i++) L.push([rod(q((i-4)/4), q((i-3)/4), 0.0065+0.0055*(1-Math.abs(i-4)/4), 0.0065+0.0055*(1-Math.abs(i-3)/4), 5), null, i === 1 || i === 6 ? LD : WOOD]); L.push(grip(-0.045, 0.045, 0.016)); out.tool = merge(L);
     out.string = merge([[cyl(0.0022, 0.0022, 1, 3), M4(0, 0.5, 0), STR]]); out.arrow = merge([[cyl(0.0045, 0.0045, 0.4*aw, 4), M4(0, 0, 0.2*aw, Math.PI/2), WOOD], [cone(0.012, 0.04, 4), M4(0, 0, 0.4*aw+0.015, Math.PI/2, 0, 0, 1, 1, 0.5), IRON], [box(0.003, 0.03, 0.05), M4(0, 0, 0.035), [FEA[1]]], [box(0.03, 0.003, 0.05), M4(0, 0, 0.035), [FEA[0]]]]);
   }
-  if(A){                                                                                                                 // planks nailed together, face +z
-    const L = []; for(let i=0;i<5;i++){ const x = (i-2)*0.056, h = [0.24, 0.3, 0.32, 0.29, 0.23][i]; L.push([box(0.052, h, 0.014), M4(x, 0.008*(i % 2 ? 1 : -1), 0, 0, 0, 0.02*(i-2)), i === 3 ? S(['#8a4a34', '#7d422e']) : WOOD]); } for(const y of [-0.07, 0.075]) L.push([box(0.27, 0.026, 0.01), M4(0, y, 0.012, 0, 0, y*0.6), scrap]); L.push([loft([[0, 0.04, 0.04], [0.018, 0.034, 0.034], [0.034, 0.012, 0.012]], 8), M4(0, 0, 0.008, Math.PI/2), IRON]); for(const x of [-0.11, 0.11]) for(const y of [-0.07, 0.075]) L.push([ico(0.008), M4(x, y+x*y*0.6, 0.02), GOLD]); out.shield = merge(L);
-  }
+  if(A) out.off = merge([[blade([[0.03, -0.014], [0.03, 0.014], [0.09, 0.013], [0.1, 0.005], [0.115, 0.014], [0.17, 0.01], [0.21, -0.004], [0.13, -0.014]], 0.008), null, scrap], [box(0.018, 0.012, 0.062), M4(0, 0.028, 0), IRON], grip(-0.042, 0.028, 0.0115), [ico(0.014), M4(0, -0.047, 0), BONE]]);                // the second blade, for the left hand
   return GOBTYPE.cache[key] = out;
 }
 function buildGobType(seed, role, height, look){
@@ -160,7 +158,7 @@ function buildGobType(seed, role, height, look){
   head.position.set(0, 0.3, 0.025); head.rotation.order = 'YXZ'; mk(geo.head, head); torso.add(head);
   const arms = [], fore = [], hands = [];
   [1, -1].forEach((s, i) => { const a = G(), f = G(), h = G(); a.position.set(s*0.135, 0.245, -0.005); mk(geo.arm[i], a); torso.add(a); f.position.y = -U.ARM; mk(geo.fore[i], f); a.add(f); h.position.y = -U.ARM; f.add(h); arms.push(a); fore.push(f); hands.push(h); });
-  const props = {tool:G()}; mk(geo.tool, props.tool); pv.add(props.tool); if(role === 'warrior'){ props.shield = G(); mk(geo.shield, props.shield); pv.add(props.shield); }
+  const props = {tool:G()}; mk(geo.tool, props.tool); pv.add(props.tool); if(role === 'warrior'){ props.off = G(); mk(geo.off, props.off); pv.add(props.off); }
   if(U.TOOL[role] === 'bow'){ props.arrow = G(); mk(geo.arrow, props.arrow); props.arrow.visible = false; pv.add(props.arrow); props.strings = [1, -1].map(() => { const q = G(); mk(geo.string, q); props.tool.add(q); return q; }); }
   return {g, pv, legs, hips, torso, head, arms, fore, sock:{handL:hands[0], handR:hands[1]}, props, geo, role, seed, height, scale:sc, skin, cloth, eye, variant:['olive', 'moss', 'ochre', 'grey-green'][skin]+' skin, '+['yellow', 'red'][eye]+' eyes', k:{ph:0, amt:0, hz:1.5, sw:0.4, dead:0, sit:0}, s:null, draw:0};
 }
@@ -209,23 +207,25 @@ function poseGobType(m, pose, t, dt){
   if(pose === 'cast'){ const a = Math.sin(t*2.2); hunch = 0.0; headX = -0.35; headY = 0.1*Math.sin(t*1.1); spread = 0.12; H = [-0.2, 0.36+0.03*a, 0.16]; D = [0.12, 1, 0.12+0.08*a]; eR = [-1, -0.8, -0.2]; L = [0.26+0.03*Math.sin(t*3), 0.42+0.04*Math.cos(t*3), 0.14]; eL = [1, -0.7, -0.2]; sway = 0.07*Math.sin(t*2.2); }
   if(pose === 'cheer'){ const u = Math.abs(Math.sin(t*4.2)); lift = 0.07*u*u; hunch = -0.02; headX = -0.3; headY = 0; spread = 0.12+0.1*u; L = [0.25, 0.42+0.06*u, 0.05]; eL = [1, -0.3, 0]; if(tool === 'bow'){ H = [-0.25, 0.42+0.05*u, 0.05]; D = [0.3, 1, 0]; Z = [0, 0, 1]; } else { H = [-0.23, 0.42+0.06*u, 0.06]; D = tool === 'staff' || tool === 'spear' ? [0.35, 1, 0.1] : [-0.15, 1, 0.1]; Z = [0, 0, 1]; } eR = [-1, -0.3, 0]; }
   if(dead){ L = [0.42, 0.2, -0.03]; H = [-0.42, 0.14, -0.03]; eL = [0, -1, 0]; eR = [0, 1, 0]; hunch = 0; headX = 0.1; headY = 0.5; spread = 0.17; sway = 0; }
+  // the blade fighter's dagger: O along it, Y the way its edge faces. Held low and forward, raised to guard, thrust under the sword's stroke
+  let O = [-0.08, 0.22, 1], Y = [0, -1, 0.22]; if(P.off){ if(pose === 'ready'){ O = [-0.55, 0.75, 0.55]; Y = [0, -0.55, 0.75]; } if(pose === 'strike'){ const u = (t % U.STRIKE[0])/U.STRIKE[0], w = Math.max(0, 1-Math.abs(u-0.78)/0.14); L = mixv([0.18, 0.2, 0.2], [0.06, 0.1, 0.36], w); O = mixv([-0.5, 0.75, 0.6], [-0.1, 0.0, 1], w); } if(pose === 'cheer') O = [0.2, 1, 0.1]; if(sit){ O = [-0.5, 0.25, 0.8]; } if(pose === 'talk') O = [-0.3, 0.8, 0.5]; }
   // ---- move toward it
-  const nocked = tool === 'bow' && (pose === 'draw' || pose === 'ready'), want = {hunch, twist, headX, headY, turn, spread, sway, lift, L, H:H || [-0.1, 0.2, 0.1], eL, eR, D, Z, left:left || 0};
-  const s = m.s || (m.s = Object.assign({two:0, nk:0, sp:[0.03, 0, 0.02], sn:[1, 0, 0.2]}, want)), e = first ? 1 : Math.min(1, dt*rate); for(const q in want) s[q] = typeof want[q] === 'number' ? s[q]+(want[q]-s[q])*e : mixv(s[q], want[q], e);
+  const nocked = tool === 'bow' && (pose === 'draw' || pose === 'ready'), want = {hunch, twist, headX, headY, turn, spread, sway, lift, L, H:H || [-0.1, 0.2, 0.1], eL, eR, D, Z, O, Y, left:left || 0};
+  const s = m.s || (m.s = Object.assign({two:0, nk:0}, want)), e = first ? 1 : Math.min(1, dt*rate); for(const q in want) s[q] = typeof want[q] === 'number' ? s[q]+(want[q]-s[q])*e : mixv(s[q], want[q], e);
   s.two += ((left === null ? 0 : 1)-s.two)*(first ? 1 : Math.min(1, dt*10)); s.nk += ((nocked ? 1 : 0)-s.nk)*(first ? 1 : Math.min(1, dt*9)); m.draw += (draw-m.draw)*(first ? 1 : Math.min(1, dt*(draw > m.draw ? 3 : 24)));
   m.torso.rotation.set(s.hunch, s.twist, s.sway); m.head.rotation.set(s.headX-s.hunch*0.7, s.headY, 0);
   // ---- what is held is placed first, and the fists go to it
   const T = U.tmp, c0 = Math.cos(s.turn), s0 = Math.sin(s.turn), inn = v => [v[0]*c0-v[2]*s0, v[1], v[0]*s0+v[2]*c0], H0 = W.HIP, tm = P.tool;
   const lay = (o, y, z) => { const a = T.v[9].set(...y).normalize(), b = T.v[10].set(...z); b.addScaledVector(a, -a.dot(b)); if(b.lengthSq() < 1e-6) b.set(1, 0, 0); b.normalize(); o.quaternion.setFromRotationMatrix(T.m[0].makeBasis(T.v[11].crossVectors(a, b), a, b)); };
-  const lying = dead && k.dead > 0.35, home = lying ? m.g : m.pv; if(tm.parent !== home) home.add(tm); if(P.shield && P.shield.parent !== home) home.add(P.shield);
+  const lying = dead && k.dead > 0.35, home = lying ? m.g : m.pv; if(tm.parent !== home) home.add(tm); if(P.off && P.off.parent !== home) home.add(P.off);
   if(lying){
-    tm.position.set(-0.4, tool === 'staff' ? 0.05 : tool === 'bow' ? 0.02 : 0.03, -0.25); lay(tm, [0.25, 0, -1], tool === 'staff' ? [0, 1, 0] : [1, 0, 0.25]); if(P.shield){ P.shield.position.set(0.42, 0.015, -0.12); lay(P.shield, [0.3, 0, 1], [0, 1, 0.02]); }
+    tm.position.set(-0.4, tool === 'staff' ? 0.05 : tool === 'bow' ? 0.02 : 0.03, -0.25); lay(tm, [0.25, 0, -1], tool === 'staff' ? [0, 1, 0] : [1, 0, 0.25]); if(P.off){ P.off.position.set(0.44, 0.012, 0.0); lay(P.off, [0.6, 0, 1], [1, 0, -0.6]); }
     U.reach(m, 0, s.L, s.eL); U.reach(m, 1, s.H, s.eR);
   } else if(tool === 'bow'){
     const l = U.reach(m, 0, inn(s.L), inn(s.eL)); tm.position.set(l[0], l[1]+H0, l[2]); lay(tm, inn(s.D), inn(s.Z));
   } else {
-    const r = U.reach(m, 1, s.H, s.eR), dl = Math.hypot(...s.D) || 1; tm.position.set(r[0], r[1]+H0, r[2]); lay(tm, s.D, s.Z); U.reach(m, 0, mixv(s.L, r.map((v, i) => v+s.D[i]/dl*s.left), s.two), s.eL);
-    if(P.shield){ const up = pose === 'ready' || pose === 'strike'; s.sp = mixv(s.sp, up ? [0, 0.01, 0.045] : [0.045, 0.02, 0.01], e); s.sn = mixv(s.sn, up ? [0.15, 0, 1] : [1, 0, 0.15], e); const f = T.v[8].set(0, -0.12, 0).applyQuaternion(m.fore[0].quaternion); f.y -= U.ARM; f.applyQuaternion(m.arms[0].quaternion).add(m.arms[0].position).applyQuaternion(m.torso.quaternion); P.shield.position.set(f.x+s.sp[0], f.y+s.sp[1]+H0, f.z+s.sp[2]); lay(P.shield, [0, 1, 0.05], s.sn); }
+    const r = U.reach(m, 1, s.H, s.eR), dl = Math.hypot(...s.D) || 1; tm.position.set(r[0], r[1]+H0, r[2]); lay(tm, s.D, s.Z); const l = U.reach(m, 0, mixv(s.L, r.map((v, i) => v+s.D[i]/dl*s.left), s.two), s.eL);
+    if(P.off){ P.off.position.set(l[0], l[1]+H0, l[2]); lay(P.off, s.O, s.Y); }
   }
   if(tool === 'bow'){                                                                                                    // the string, tip to tip by way of the fingers
     const w = m.draw, bend = 1+1.1*w, sh = 1-0.07*w, bs = U.BOW[R]/0.37, ty = U.BOW[R]*sh, tz = -U.BRACE*bs*bend, nz = tz-(U.PULL-U.BRACE*2.1)*bs*w; tm.children[0].scale.set(1, sh, bend); P.strings.forEach((q, i) => { const y = (i ? -1 : 1)*ty; q.position.set(0, 0, nz); q.scale.set(1, Math.hypot(y, tz-nz), 1); q.rotation.set(Math.atan2(tz-nz, y), 0, 0); });

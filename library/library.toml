@@ -268,6 +268,14 @@ example = false
 source = "both"
 
 [[model]]
+file = "untgaroth-types.js"
+kind = "large_creature"
+tags = ["untgaroth", "giant", "elder", "warrior", "guard", "trader", "miner", "hunter", "longbow", "bow", "spear", "glaive"]
+needs = ["untgaroth.js"]
+example = false
+source = "both"
+
+[[model]]
 file = "untgar-home.js"
 kind = "building"
 tags = ["untgar", "home", "hillside", "stone", "door", "turf"]

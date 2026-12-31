@@ -93,6 +93,12 @@ tags = ["humanoid", "monster", "small", "bow", "dagger", "bag", "biped"]
 source = "project"
 
 [[model]]
+file = "goblin-dog.js"
+kind = "creature"
+tags = ["goblin", "dog", "hound", "monster", "animal", "quadruped", "tail", "fur", "mane", "saddle", "mount", "collar"]
+source = "project"
+
+[[model]]
 file = "orc.js"
 kind = "creature"
 tags = ["humanoid", "monster", "large", "axe", "sack", "biped"]

@@ -61,6 +61,7 @@
     villageShop:one('kind', 'Shop', () => Object.keys(look('VILLAGESHOP').KINDS).map(k => [k, SHOP[k] || k]), c => [c.kind]),
     dressing:one('season', 'Season', same(SEASONS), c => [c.season]),
     pitMineCrates:{choices:[pick('design', 'Design', () => numbered(look('PITMINESTYLE').DESIGNS[0], look('PITMINESTYLE').DESIGNS.slice(1))), SEASON], args:c => [c.design, c.season], drop:SEASONS},
+    gobCamp:one('look', 'Skins', () => look('GOBCAMP').LOOKS.map((l, i) => [i, cap(l[0])]), c => [c.look]),
     gobDog:{choices:[pick('coat', 'Coat', () => look('GOBDOG').COAT_NAME.map((n, i) => [i, cap(n)])), pick('saddle', 'Saddle', [['', 'No saddle'], ['yes', 'Saddled']])], args:c => [{coat:c.coat, saddle:!!c.saddle}]},
     untgar:one('role', 'Figure', () => same(look('UNTGAR').ROLES), c => [c.role], {poses:c => look('UNTGAR').POSES[c.role]}),
     gobType:one('role', 'Figure', () => same(look('GOBTYPE').ROLES), c => [c.role], {poses:c => look('GOBTYPE').POSES[c.role]}),

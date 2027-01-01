@@ -33,6 +33,12 @@ tags = ["goblin", "camp", "dome", "hut", "hide", "skins", "stakes", "deer", "loo
 source = "project"
 
 [[model]]
+file = "fisher-hut.js"
+kind = "building"
+tags = ["fisherman", "fisher", "hut", "lean-to", "shack", "curtain", "sailcloth", "net", "beds", "lantern", "thatch"]
+source = "project"
+
+[[model]]
 file = "stone-temple.js"
 kind = "building"
 needs = ["bonfire.js"]
@@ -254,6 +260,12 @@ file = "bonfire.js"
 kind = "prop"
 tags = ["bonfire", "campfire", "fire", "logs", "flames", "embers", "smoke"]
 source = "both"
+
+[[model]]
+file = "drying-rack.js"
+kind = "prop"
+tags = ["fish", "drying", "rack", "poles", "fisherman", "catch", "rails"]
+source = "project"
 
 [[model]]
 file = "bucket.js"

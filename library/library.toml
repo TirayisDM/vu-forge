@@ -39,6 +39,19 @@ tags = ["fisherman", "fisher", "hut", "lean-to", "shack", "curtain", "sailcloth"
 source = "project"
 
 [[model]]
+file = "stone-temple.js"
+kind = "building"
+needs = ["bonfire.js"]
+tags = ["temple", "stone", "circle", "ring", "dais", "brazier", "priest", "shrine", "megalith", "sun"]
+source = "both"
+
+[[model]]
+file = "priest.js"
+kind = "creature"
+tags = ["priest", "elder", "acolyte", "cleric", "robe", "hood", "staff", "sun", "villager"]
+source = "both"
+
+[[model]]
 file = "nyook-house.js"
 kind = "building"
 tags = ["stone", "dome", "turf", "house", "hobbit", "berries", "window"]

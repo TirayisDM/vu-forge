@@ -63,6 +63,7 @@
     pitMineCrates:{choices:[pick('design', 'Design', () => numbered(look('PITMINESTYLE').DESIGNS[0], look('PITMINESTYLE').DESIGNS.slice(1))), SEASON], args:c => [c.design, c.season], drop:SEASONS},
     gobDog:{choices:[pick('coat', 'Coat', () => look('GOBDOG').COAT_NAME.map((n, i) => [i, cap(n)])), pick('saddle', 'Saddle', [['', 'No saddle'], ['yes', 'Saddled']])], args:c => [{coat:c.coat, saddle:!!c.saddle}]},
     untgar:one('role', 'Figure', () => same(look('UNTGAR').ROLES), c => [c.role], {poses:c => look('UNTGAR').POSES[c.role]}),
+    gobType:one('role', 'Figure', () => same(look('GOBTYPE').ROLES), c => [c.role], {poses:c => look('GOBTYPE').POSES[c.role]}),
     garType:one('role', 'Figure', () => same(look('GARTYPE').ROLES), c => [c.role], {poses:c => look('GARTYPE').POSES[c.role]}),
     mineWorker:{choices:[pick('job', 'Job', () => same(look('MINEWORKER').JOBS)), pick('ore', 'Ore', same(ORES))], first:{ore:'iron'}, args:c => [c.job, c.ore], poses:c => look('MINEWORKER').POSES[c.job]},
     mineCart:one('ore', 'Ore', same(ORES), c => [c.ore], {first:{ore:'iron'}}),

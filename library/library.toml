@@ -90,7 +90,15 @@ source = "both"
 file = "goblin.js"
 kind = "creature"
 tags = ["humanoid", "monster", "small", "bow", "dagger", "bag", "biped"]
-source = "project"
+source = "both"
+
+[[model]]
+file = "goblin-types.js"
+kind = "creature"
+tags = ["goblin", "humanoid", "monster", "small", "scout", "chief", "warrior", "spear", "archer", "shaman", "thief", "bow", "shield", "staff", "biped"]
+needs = ["goblin.js"]
+example = false
+source = "both"
 
 [[model]]
 file = "goblin-dog.js"

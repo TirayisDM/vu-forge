@@ -27,6 +27,12 @@ tags = ["hide", "lodge", "giant", "home", "poles", "untgaroth"]
 source = "both"
 
 [[model]]
+file = "goblin-camp.js"
+kind = "building"
+tags = ["goblin", "camp", "dome", "hut", "hide", "skins", "stakes", "deer", "loot", "campfire", "chief", "skull"]
+source = "project"
+
+[[model]]
 file = "nyook-house.js"
 kind = "building"
 tags = ["stone", "dome", "turf", "house", "hobbit", "berries", "window"]

@@ -243,6 +243,12 @@ tags = ["bonfire", "campfire", "fire", "logs", "flames", "embers", "smoke"]
 source = "both"
 
 [[model]]
+file = "scarecrow.js"
+kind = "prop"
+tags = ["scarecrow", "straw", "hat", "pumpkin", "sack", "bonnet", "net", "pot", "rags", "garden", "crow", "fisherman"]
+source = "both"
+
+[[model]]
 file = "bucket.js"
 kind = "prop"
 tags = ["bucket", "pail", "wood", "staves", "handle", "water"]

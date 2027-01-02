@@ -88,6 +88,13 @@ tags = ["mill", "sails", "tower", "rotating", "flour", "wind"]
 source = "project"
 
 [[model]]
+file = "stream-mill.js"
+kind = "building"
+tags = ["mill", "water", "wheel", "stream", "bank", "stone", "boards", "thatch", "millstone", "cart", "rotating"]
+example = false
+source = "project"
+
+[[model]]
 file = "water-mill.js"
 kind = "building"
 tags = ["mill", "wheel", "water", "stream", "stone", "rotating"]
